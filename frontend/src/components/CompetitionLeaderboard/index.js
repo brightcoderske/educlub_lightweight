@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import Card from "@mui/material/Card";
 import Grid from "@mui/material/Grid";
@@ -13,7 +13,7 @@ import MDInput from "components/MDInput";
 import MDTypography from "components/MDTypography";
 import { useAuth } from "context/AuthContext";
 import { apiClient } from "lib/api";
-import { competitionRankings, competitionReportEndpoint } from "lib/competitionReport";
+import { competitionReportEndpoint, rankedByGrade } from "lib/competitionReport";
 
 const todayValue = new Date().toISOString().slice(0, 10);
 
@@ -40,7 +40,6 @@ function CompetitionLeaderboard() {
   const role = user?.role;
   const location = useLocation();
   const requested = new URLSearchParams(location.search).get("competition");
-  const cardRef = useRef(null);
   const [competitions, setCompetitions] = useState([]);
   const [competitionId, setCompetitionId] = useState("");
   const [stage, setStage] = useState("final");
@@ -63,12 +62,6 @@ function CompetitionLeaderboard() {
   }, []);
 
   useEffect(() => {
-    if (requested && cardRef.current?.scrollIntoView) {
-      cardRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [requested]);
-
-  useEffect(() => {
     if (!competitionId) {
       setRows([]);
       return;
@@ -85,7 +78,7 @@ function CompetitionLeaderboard() {
       .finally(() => setLoading(false));
   }, [competitionId, stage, role]);
 
-  const ranked = useMemo(() => competitionRankings(rows), [rows]);
+  const ranked = useMemo(() => rankedByGrade(rows, Infinity), [rows]);
   const grades = useMemo(
     () => [...new Set(ranked.map((row) => row.grade).filter(Boolean))],
     [ranked]
@@ -95,15 +88,15 @@ function CompetitionLeaderboard() {
   const selected = competitions.find((item) => String(item.id) === competitionId);
 
   return (
-    <Card ref={cardRef} id="competition-rankings">
+    <Card id="competition-rankings">
       <MDBox p={2}>
         <MDTypography variant="button" fontWeight="medium" display="block" mb={1}>
           Competition Rankings
         </MDTypography>
         <MDTypography variant="caption" color="text" display="block" mb={2}>
           {showSchool
-            ? "Learners from every school, ranked within their grade."
-            : "Your school's learners, ranked within their grade."}
+            ? "Learners from every school. Places are within each grade and move as others submit."
+            : "Your school's learners. Places are against every school's learners in the same grade, and move as others submit."}
         </MDTypography>
 
         <Grid container spacing={2} mb={2}>

@@ -37,8 +37,10 @@ test("report cards draw term badges and competitions without certificate section
 });
 
 test("competition positions are live-calculated instead of using stored ranks", () => {
-  const service = read("../src/services/competitions.service.js");
-
-  assert.match(service, /RANK\(\) OVER/);
-  assert.doesNotMatch(service, /COALESCE\(\s*cr\.rank/);
+  for (const file of ["competitions.service.js", "reports.service.js"]) {
+    const service = read(`../src/services/${file}`);
+    assert.match(service, /competitionPositions\(/);
+    assert.doesNotMatch(service, /cr\.rank/);
+  }
+  assert.doesNotMatch(read("../src/services/standings.js"), /\brank\b\s*FROM|cr\.rank/);
 });

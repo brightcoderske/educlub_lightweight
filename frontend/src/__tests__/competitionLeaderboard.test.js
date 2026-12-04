@@ -8,8 +8,8 @@ import { MaterialUIControllerProvider } from "../context";
 import CompetitionLeaderboard from "../components/CompetitionLeaderboard";
 import {
   competitionLeaderboardPath,
-  competitionRankings,
   competitionReportEndpoint,
+  rankedByGrade,
 } from "../lib/competitionReport";
 import { apiClient } from "../lib/api";
 
@@ -114,7 +114,7 @@ test("competition report and leaderboard links follow the signed-in role", () =>
   );
   expect(competitionLeaderboardPath("teacher", 4)).toBe("/school-admin/leaderboard?competition=4");
   expect(competitionLeaderboardPath("system_admin", "")).toBe("/system-admin/leaderboard");
-  expect(competitionRankings(report).map((row) => row.learner_name)).toEqual([
+  expect(rankedByGrade(report, Infinity).map((row) => row.learner_name)).toEqual([
     "Baraka",
     "Amani",
     "Zawadi",

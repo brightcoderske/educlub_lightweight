@@ -108,13 +108,14 @@ export function competitionSetupPath(basePath, competition) {
 }
 
 /**
- * Creates or edits a competition, then opens its quiz or typing test setup.
+ * Creates or edits a competition, then opens its quiz or typing test setup
+ * (or, with `stayAfterSave`, stays where it is).
  *
  * `schoolRun` is the school's own version: no price (payments go to eduClub's
  * account), no featured flag, and the banner is optional. The server enforces
  * the same limits.
  */
-function CompetitionEditor({ editing, schoolRun, setupPath, onSaved, onCancel }) {
+function CompetitionEditor({ editing, schoolRun, setupPath, stayAfterSave, onSaved, onCancel }) {
   const navigate = useNavigate();
   const [form, setForm] = useState(formFromCompetition(editing));
   const [gradePicker, setGradePicker] = useState("");
@@ -155,7 +156,7 @@ function CompetitionEditor({ editing, schoolRun, setupPath, onSaved, onCancel })
       setForm(emptyForm);
       setGradePicker("");
       await onSaved(saved);
-      if (saved?.id) navigate(competitionSetupPath(setupPath, saved));
+      if (saved?.id && !stayAfterSave) navigate(competitionSetupPath(setupPath, saved));
     } catch (err) {
       setError(err.message || "Could not save competition");
     } finally {
@@ -415,6 +416,7 @@ function CompetitionEditor({ editing, schoolRun, setupPath, onSaved, onCancel })
 CompetitionEditor.defaultProps = {
   editing: null,
   schoolRun: false,
+  stayAfterSave: false,
 };
 
 CompetitionEditor.propTypes = {
@@ -423,6 +425,8 @@ CompetitionEditor.propTypes = {
   }),
   schoolRun: PropTypes.bool,
   setupPath: PropTypes.string.isRequired,
+  // On a competition's own page, saving keeps the page open.
+  stayAfterSave: PropTypes.bool,
   onSaved: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
 };

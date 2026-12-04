@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
 import Grid from "@mui/material/Grid";
@@ -19,6 +19,8 @@ import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
+import { openQuizPerformance } from "layouts/quiz-performance/paths";
+import { competitionPagePath } from "layouts/competition-detail";
 import { apiClient } from "lib/api";
 import { competitionLeaderboardPath, competitionReportEndpoint } from "lib/competitionReport";
 
@@ -199,7 +201,14 @@ function SchoolAdminCompetitions() {
                   {filteredCompetitions.map((competition) => (
                     <TableRow key={competition.id}>
                       <TableCell>
-                        <MDTypography variant="button" fontWeight="medium">
+                        <MDTypography
+                          component={RouterLink}
+                          to={competitionPagePath(user, competition)}
+                          variant="button"
+                          fontWeight="bold"
+                          color="info"
+                          sx={{ "&:hover": { textDecoration: "underline" } }}
+                        >
                           {competition.name}
                         </MDTypography>
                       </TableCell>
@@ -223,34 +232,51 @@ function SchoolAdminCompetitions() {
                       <TableCell>{competitionTiming(competition)}</TableCell>
                       <TableCell>{competition.enrolled_count || 0}</TableCell>
                       <TableCell>
-                        {isOwnCompetition(competition) ? (
-                          <MDBox display="flex" flexWrap="wrap" gap={0.25}>
+                        <MDBox display="flex" flexWrap="wrap" alignItems="center" gap={0.25}>
+                          {competition.competition_type !== "typing" && (
                             <MDButton
                               variant="text"
-                              color="info"
-                              size="small"
-                              onClick={() => setEditing(competition)}
-                            >
-                              Edit
-                            </MDButton>
-                            <MDButton
-                              variant="text"
-                              color="success"
+                              color="dark"
                               size="small"
                               onClick={() =>
-                                navigate(competitionSetupPath(SETUP_PATH, competition))
+                                openQuizPerformance(user, null, {
+                                  kind: "competition",
+                                  competition: competition.id,
+                                })
                               }
                             >
-                              {competition.competition_type === "typing"
-                                ? "Typing Setup"
-                                : "Quiz Setup"}
+                              Results
                             </MDButton>
-                          </MDBox>
-                        ) : (
-                          <MDTypography variant="caption" color="text">
-                            Run by eduClub
-                          </MDTypography>
-                        )}
+                          )}
+                          {isOwnCompetition(competition) ? (
+                            <MDBox display="flex" flexWrap="wrap" gap={0.25}>
+                              <MDButton
+                                variant="text"
+                                color="info"
+                                size="small"
+                                onClick={() => setEditing(competition)}
+                              >
+                                Edit
+                              </MDButton>
+                              <MDButton
+                                variant="text"
+                                color="success"
+                                size="small"
+                                onClick={() =>
+                                  navigate(competitionSetupPath(SETUP_PATH, competition))
+                                }
+                              >
+                                {competition.competition_type === "typing"
+                                  ? "Typing Setup"
+                                  : "Quiz Setup"}
+                              </MDButton>
+                            </MDBox>
+                          ) : (
+                            <MDTypography variant="caption" color="text">
+                              Run by eduClub
+                            </MDTypography>
+                          )}
+                        </MDBox>
                       </TableCell>
                     </TableRow>
                   ))}

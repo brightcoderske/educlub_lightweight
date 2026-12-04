@@ -15,6 +15,13 @@ export const NETWORK_ERROR_MESSAGE =
 // down, so reads are retried before the learner is told anything.
 const READ_RETRY_DELAYS_MS = [800, 2000];
 
+// A host firewall's "are you human" page, a school network's filter page or a
+// captive portal can come back as 200 with HTML in place of the API's JSON.
+// Handed to a page as if it were the data, it broke screens with errors such as
+// "m.filter is not a function" until a reload.
+export const UNREADABLE_REPLY_MESSAGE =
+  "eduClub's answer could not be read. Check your internet connection, then reload the page.";
+
 // fetch() rejects only when no answer arrived at all: the connection dropped,
 // a firewall stopped it, or the server was restarting. The browser's own text
 // for that ("Failed to fetch") tells a learner nothing.
@@ -38,10 +45,12 @@ function defaultWait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function parseApiResponse(response) {
-  const contentType = response.headers.get("content-type") || "";
+function isJsonResponse(response) {
+  return (response.headers.get("content-type") || "").includes("application/json");
+}
 
-  if (contentType.includes("application/json")) {
+async function parseApiResponse(response) {
+  if (isJsonResponse(response)) {
     try {
       return await response.json();
     } catch (error) {
@@ -82,6 +91,13 @@ class ApiClient {
       const error = new Error(payload.error || payload.message || "Request failed");
       error.status = response.status;
       error.payload = payload;
+      throw error;
+    }
+
+    // Only "No Content" may succeed without JSON; anything else is not the API.
+    if (response.status !== 204 && !isJsonResponse(response)) {
+      const error = new Error(UNREADABLE_REPLY_MESSAGE);
+      error.status = response.status;
       throw error;
     }
 

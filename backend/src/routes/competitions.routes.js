@@ -15,6 +15,7 @@ router.post(
   competitionsController.verifyPayment
 );
 router.post("/payments/webhook", competitionsController.flutterwaveWebhook);
+router.get("/:id/activities", authenticateToken, competitionsController.activities);
 router.post("/:id/launch", authenticateToken, competitionsController.launch);
 router.get(
   "/:id/performance",

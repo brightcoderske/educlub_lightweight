@@ -1,4 +1,4 @@
-import apiClient from "../lib/api";
+import apiClient, { UNREADABLE_REPLY_MESSAGE } from "../lib/api";
 
 test("turns unauthorized API responses into a useful session message", async () => {
   const expiryListener = jest.fn();
@@ -53,4 +53,31 @@ test("downloads a PDF response with its server-provided filename", async () => {
   expect(result.filename).toBe("educlub-lists.pdf");
   expect(result.blob.type).toBe("application/pdf");
   global.fetch = originalFetch;
+});
+
+// A firewall or filter page answered with 200 used to reach the page as
+// { error: "<html>..." }, and Courses/Learners crashed on "m.filter is not a function".
+test("a successful reply that is not JSON is an error, not data", async () => {
+  const response = {
+    headers: { get: () => "text/html; charset=UTF-8" },
+    text: async () => "<html><body>Checking your browser...</body></html>",
+    ok: true,
+    status: 200,
+    statusText: "OK",
+  };
+
+  await expect(apiClient.parseResponse(response)).rejects.toThrow(UNREADABLE_REPLY_MESSAGE);
+});
+
+test("JSON and No Content replies still succeed", async () => {
+  const json = {
+    headers: { get: () => "application/json; charset=utf-8" },
+    json: async () => [{ id: 1 }],
+    ok: true,
+    status: 200,
+  };
+  const empty = { headers: { get: () => null }, text: async () => "", ok: true, status: 204 };
+
+  await expect(apiClient.parseResponse(json)).resolves.toEqual([{ id: 1 }]);
+  await expect(apiClient.parseResponse(empty)).resolves.toBeDefined();
 });

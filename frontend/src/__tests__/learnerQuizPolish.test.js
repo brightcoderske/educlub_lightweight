@@ -22,16 +22,15 @@ test("staff course preview stays in client-side navigation", () => {
   expect(courses).toContain("/preview");
 });
 
-test("weekly quiz review supports learner filters and editable marks", () => {
-  const source = readSource("layouts/weekly-learning/index.js");
+test("quiz performance page supports learner search and editable marks", () => {
+  const page = readSource("layouts/quiz-performance/index.js");
+  const attemptCard = readSource("layouts/quiz-performance/AttemptCard.js");
 
-  expect(source).toContain("quizReviewFilters");
-  expect(source).toContain("Learner name");
-  expect(source).toContain("saveQuizAttemptMarks");
-  expect(source).toContain("question_marks");
-  expect(source).toContain("Partly right");
-  expect(source).toContain("event.target.select()");
-  expect(source).toContain("/marks");
+  expect(page).toContain("Search learners");
+  expect(page).toContain("question_marks");
+  expect(page).toContain("/marks");
+  expect(attemptCard).toContain("Partly right");
+  expect(attemptCard).toContain("event.target.select()");
 });
 
 test("learner rich content activates interactive blocks and expandable images", () => {

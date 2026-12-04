@@ -2,7 +2,9 @@ const { assessmentScheduleJoins, assessmentScheduleColumns } = require("./assess
 const { query } = require("../config");
 const { competitionForAssessment } = require("./competitions.service");
 const { normalizeQuestionMarks } = require("./quizAttemptMarks");
-const { answersMatch } = require("./quizAnswerPolicy");
+const { questionCodeFields } = require("./codingQuestionFields");
+const { markQuizAnswers, withStaffNotes } = require("./quizMarking.service");
+const { rankByGrade } = require("./standings");
 const {
   resolveAssessmentSchoolId,
   resolveAssessmentType,
@@ -203,31 +205,102 @@ async function listTests(user, filters = {}) {
   return rows;
 }
 
+const AI_MARKABLE_TYPES = new Set(["short_answer", "coding"]);
+
+// What a question keeps in its details column: its code (a coding question's
+// starter code and tests, or code shown with any other question) and whether
+// eduClub AI may mark it. A question with none of these keeps nothing.
+function storedDetails(question = {}) {
+  const details = {};
+  if (question.ai_marking === true && AI_MARKABLE_TYPES.has(question.question_type)) {
+    details.ai_marking = true;
+  }
+  // test_inputs and auto_marked come from the tests each time it is read.
+  const { test_inputs: _inputs, auto_marked: _auto, ...code } = questionCodeFields(question, true);
+  return { ...details, ...code };
+}
+
+// A stored question as the rest of the app sees it, with its details spread
+// out. Without the answer, a learner gets the code and test inputs but never
+// the expected outputs.
+function withQuestionDetails(row, includeAnswer) {
+  const { details, ...question } = row;
+  const stored = details && typeof details === "object" && !Array.isArray(details) ? details : {};
+  if (stored.ai_marking === true) question.ai_marking = true;
+  Object.assign(
+    question,
+    questionCodeFields({ ...stored, question_type: question.question_type }, includeAnswer),
+  );
+  return question;
+}
+
+function questionValues(question, position) {
+  return [
+    position,
+    question.question_type || "single_choice",
+    question.prompt || "",
+    question.image_url || "",
+    JSON.stringify(normalizeList(question.options)),
+    JSON.stringify(question.correct_answer ?? ""),
+    Number(question.points ?? 1),
+    JSON.stringify(storedDetails(question)),
+  ];
+}
+
+// Editing a quiz edits its questions where they are: a question that is
+// already in this quiz keeps its id, so learners' earlier answers and marks,
+// which are kept by question id, still belong to it. Only questions the author
+// added are inserted and only those removed are deleted.
 async function saveQuestions(testId, questions = []) {
-  await query(
-    "DELETE FROM quiz_test_questions WHERE quiz_test_id = $1::integer",
+  const existing = await query(
+    "SELECT id FROM quiz_test_questions WHERE quiz_test_id = $1::integer",
     [testId],
   );
-  for (const [index, question] of questions.entries()) {
+  const existingIds = new Set(existing.rows.map((row) => String(row.id)));
+  const keptIds = new Set(
+    questions.map((question) => String(question.id ?? "")).filter((id) => existingIds.has(id)),
+  );
+  for (const id of existingIds) {
+    if (!keptIds.has(id)) {
+      // eslint-disable-next-line no-await-in-loop -- a handful of questions
+      await query("DELETE FROM quiz_test_questions WHERE id = $1::integer", [Number(id)]);
+    }
+  }
+  // Positions are unique within a quiz, so kept questions step out of the way
+  // before they take their new places.
+  if (keptIds.size) {
     await query(
-      `INSERT INTO quiz_test_questions (
-         quiz_test_id, position, question_type, prompt, image_url, options, correct_answer, points
-       )
-       VALUES (
-         $1::integer, $2::integer, $3::varchar, $4::text, $5::text,
-         $6::jsonb, $7::jsonb, $8::numeric
-       )`,
-      [
-        testId,
-        Number(question.position || index + 1),
-        question.question_type || "single_choice",
-        question.prompt || "",
-        question.image_url || "",
-        JSON.stringify(normalizeList(question.options)),
-        JSON.stringify(question.correct_answer ?? ""),
-        Number(question.points ?? 1),
-      ],
+      "UPDATE quiz_test_questions SET position = -id WHERE quiz_test_id = $1::integer",
+      [testId],
     );
+  }
+  for (const [index, question] of questions.entries()) {
+    const position = Number(question.position || index + 1);
+    const values = questionValues(question, position);
+    if (keptIds.has(String(question.id ?? ""))) {
+      // eslint-disable-next-line no-await-in-loop -- questions keep their order
+      await query(
+        `UPDATE quiz_test_questions
+         SET position = $2::integer, question_type = $3::varchar, prompt = $4::text,
+             image_url = $5::text, options = $6::jsonb, correct_answer = $7::jsonb,
+             points = $8::numeric, details = $9::jsonb, updated_at = NOW()
+         WHERE id = $1::integer`,
+        [Number(question.id), ...values],
+      );
+    } else {
+      // eslint-disable-next-line no-await-in-loop -- questions keep their order
+      await query(
+        `INSERT INTO quiz_test_questions (
+           quiz_test_id, position, question_type, prompt, image_url, options, correct_answer, points,
+           details
+         )
+         VALUES (
+           $1::integer, $2::integer, $3::varchar, $4::text, $5::text,
+           $6::jsonb, $7::jsonb, $8::numeric, $9::jsonb
+         )`,
+        [testId, ...values],
+      );
+    }
   }
 }
 
@@ -251,7 +324,7 @@ async function getTest(testId, user, filters = {}) {
     ...base,
     ...computeAvailability(base),
     questions: questions.rows.map((question) => ({
-      ...question,
+      ...withQuestionDetails(question, includeAnswers),
       options: Array.isArray(question.options) ? question.options : [],
       correct_answer: includeAnswers ? question.correct_answer : undefined,
       points: Number(question.points || 0),
@@ -439,23 +512,19 @@ async function submitAttempt(user, testId, data = {}) {
     [testId],
   );
   const answers = data.answers || {};
-  let earned = 0;
-  let total = 0;
+  const questions = fullQuestions.rows.map((question) => withQuestionDetails(question, true));
+  const total = questions.reduce((sum, question) => sum + Number(question.points || 0), 0);
+  const { marks, staffNotes, needsReview, earned } = await markQuizAnswers(
+    questions,
+    answers,
+    data.paste_signals,
+    { user },
+  );
   const feedback = {};
-  fullQuestions.rows.forEach((question) => {
-    const points = Number(question.points || 0);
-    total += points;
-    const answer = answers[question.id] ?? answers[question.position];
-    const correct = answersMatch(
-      question.correct_answer,
-      answer,
-      question.question_type,
-    );
-    if (correct) earned += points;
+  questions.forEach((question) => {
     feedback[question.id] = {
-      correct,
-      points: correct ? points : 0,
-      max_points: points,
+      ...marks[question.id],
+      max_points: Number(question.points || 0),
     };
   });
   const score = total ? Math.round((earned / total) * 100) : 0;
@@ -478,7 +547,7 @@ async function submitAttempt(user, testId, data = {}) {
       score,
       earned,
       total,
-      JSON.stringify(feedback),
+      JSON.stringify(withStaffNotes(feedback, staffNotes)),
       data.duration_seconds || "",
     ],
   );
@@ -502,25 +571,7 @@ async function submitAttempt(user, testId, data = {}) {
   }
 
   if (test.quiz_type === "competition" && test.competition_id) {
-    await query(
-      `INSERT INTO competition_results (
-         competition_id, learner_id, result_stage, learner_grade, competition_type,
-         quiz_score, total_score, source, last_synced_at
-       )
-       VALUES ($1::integer, $2::integer, 'final', $3::varchar, $4::varchar, $5::numeric, $5::numeric, 'educlub_quiz', NOW())
-       ON CONFLICT (competition_id, learner_id, result_stage)
-       DO UPDATE SET quiz_score = GREATEST(COALESCE(competition_results.quiz_score, 0), EXCLUDED.quiz_score),
-                     total_score = GREATEST(COALESCE(competition_results.total_score, 0), EXCLUDED.total_score),
-                     source = 'educlub_quiz',
-                     last_synced_at = NOW()`,
-      [
-        test.competition_id,
-        learner.id,
-        learner.grade || "",
-        test.quiz_category || "quiz",
-        score,
-      ],
-    );
+    await syncCompetitionQuizResult(test, learner.id, learner.grade);
   }
 
   return {
@@ -529,7 +580,69 @@ async function submitAttempt(user, testId, data = {}) {
     earned_points: earned,
     total_points: total,
     feedback,
+    needs_review: needsReview,
   };
+}
+
+// A learner's competition result from their quizzes in it: for each of the
+// competition's published quizzes, their best attempt (0 if not taken yet),
+// averaged. Written over whatever was there, so a teacher's re-mark, up or
+// down, moves their place too. Every attempt stays on record.
+async function syncCompetitionQuizResult(test, learnerId, learnerGrade) {
+  const best = await query(
+    `SELECT qt.id, MAX(qta.score) AS best_score
+     FROM quiz_tests qt
+     LEFT JOIN quiz_test_attempts qta
+       ON qta.quiz_test_id = qt.id AND qta.learner_id = $2::integer
+     WHERE qt.competition_id = $1::integer
+       AND qt.quiz_type = 'competition'
+       AND (qt.is_published = true OR qt.id = $3::integer)
+     GROUP BY qt.id`,
+    [test.competition_id, learnerId, test.id],
+  );
+  const scores = best.rows.map((row) => Number(row.best_score || 0));
+  const quizScore = scores.length
+    ? Math.round((scores.reduce((sum, value) => sum + value, 0) / scores.length) * 100) / 100
+    : 0;
+  await query(
+    `INSERT INTO competition_results (
+       competition_id, learner_id, result_stage, learner_grade, competition_type,
+       quiz_score, total_score, source, last_synced_at
+     )
+     VALUES ($1::integer, $2::integer, 'final', $3::varchar, $4::varchar, $5::numeric, $5::numeric, 'educlub_quiz', NOW())
+     ON CONFLICT (competition_id, learner_id, result_stage)
+     DO UPDATE SET quiz_score = EXCLUDED.quiz_score,
+                   total_score = EXCLUDED.total_score,
+                   learner_grade = EXCLUDED.learner_grade,
+                   source = 'educlub_quiz',
+                   last_synced_at = NOW()`,
+    [test.competition_id, learnerId, learnerGrade || "", test.quiz_category || "quiz", quizScore],
+  );
+}
+
+// An attempt made before a quiz was edited the old way (every question
+// deleted and added again under a new id) keeps its answers and marks under
+// the old ids. When none of its marks match the quiz's questions and there are
+// as many as there are questions, they are matched in order.
+function alignAttemptToQuestions(attempt, questions) {
+  const feedback =
+    attempt.feedback && typeof attempt.feedback === "object" ? attempt.feedback : {};
+  const ids = [...questions]
+    .sort((first, second) => Number(first.position) - Number(second.position))
+    .map((question) => String(question.id));
+  if (!ids.length || ids.some((id) => id in feedback)) return attempt;
+  const oldIds = Object.keys(feedback)
+    .filter((key) => /^\d+$/.test(key))
+    .sort((first, second) => Number(first) - Number(second));
+  if (oldIds.length !== ids.length) return attempt;
+  const answers = attempt.answers && typeof attempt.answers === "object" ? attempt.answers : {};
+  const alignedFeedback = {};
+  const alignedAnswers = {};
+  oldIds.forEach((oldId, index) => {
+    alignedFeedback[ids[index]] = feedback[oldId];
+    if (oldId in answers) alignedAnswers[ids[index]] = answers[oldId];
+  });
+  return { ...attempt, feedback: alignedFeedback, answers: alignedAnswers };
 }
 
 async function getReport(user, filters = {}) {
@@ -602,7 +715,8 @@ async function getAttemptReview(user, testId, filters = {}) {
   if (!test) return null;
 
   const questions = await query(
-    `SELECT id, position, question_type, prompt, image_url, options, correct_answer, points
+    `SELECT id, position, question_type, prompt, image_url, options, correct_answer, points,
+            details
      FROM quiz_test_questions
      WHERE quiz_test_id = $1::integer
      ORDER BY position`,
@@ -610,6 +724,7 @@ async function getAttemptReview(user, testId, filters = {}) {
   );
   const attempts = await query(
     `SELECT qta.id,
+            qta.learner_id,
             qta.attempt_number,
             qta.answers,
             qta.score,
@@ -629,20 +744,42 @@ async function getAttemptReview(user, testId, filters = {}) {
     values,
   );
 
+  // Each learner's best attempt is the one that counts, and their place is
+  // among everyone in their grade who took this quiz, in any school.
+  const best = await query(
+    `SELECT qta.learner_id, l.grade, MAX(qta.score) AS score
+     FROM quiz_test_attempts qta
+     JOIN learners l ON l.id = qta.learner_id
+     WHERE qta.quiz_test_id = $1::integer
+     GROUP BY qta.learner_id, l.grade`,
+    [testId],
+  );
+  const places = rankByGrade(best.rows);
+  const scopedLearners = new Set(attempts.rows.map((attempt) => String(attempt.learner_id)));
+  const standings = best.rows
+    .filter((row) => scopedLearners.has(String(row.learner_id)))
+    .map((row) => ({
+      learner_id: row.learner_id,
+      best_score: Number(row.score || 0),
+      position: places.get(String(row.learner_id))?.position ?? null,
+      participants: places.get(String(row.learner_id))?.participants ?? null,
+    }));
+
   return {
     test: {
       ...test,
       questions: questions.rows.map((question) => ({
-        ...question,
+        ...withQuestionDetails(question, true),
         points: Number(question.points || 0),
       })),
     },
     attempts: attempts.rows.map((attempt) => ({
-      ...attempt,
+      ...alignAttemptToQuestions(attempt, questions.rows),
       score: Number(attempt.score || 0),
       earned_points: Number(attempt.earned_points || 0),
       total_points: Number(attempt.total_points || 0),
     })),
+    standings,
   };
 }
 
@@ -658,8 +795,8 @@ async function updateAttemptMarks(user, attemptId, data = {}, filters = {}) {
   }
 
   const result = await query(
-    `SELECT qta.*, l.school_id, qt.quiz_type, qt.term, qt.academic_year,
-            qt.week_number
+    `SELECT qta.*, l.school_id, l.grade AS learner_grade, qt.quiz_type, qt.term,
+            qt.academic_year, qt.week_number, qt.competition_id, qt.quiz_category
      FROM quiz_test_attempts qta
      JOIN learners l ON l.id = qta.learner_id
      JOIN quiz_tests qt ON qt.id = qta.quiz_test_id
@@ -674,13 +811,22 @@ async function updateAttemptMarks(user, attemptId, data = {}, filters = {}) {
   if (!existing) return null;
 
   const questions = await query(
-    `SELECT id, points
+    `SELECT id, position, points
      FROM quiz_test_questions
      WHERE quiz_test_id = $1::integer
      ORDER BY position`,
     [existing.quiz_test_id],
   );
   const marks = normalizeQuestionMarks(questions.rows, data.question_marks || {});
+  // The teacher's mark replaces the automatic one; what the learner's code
+  // passed and any paste attempts stay on the review page.
+  const earlier = alignAttemptToQuestions(existing, questions.rows).feedback || {};
+  Object.keys(marks.feedback).forEach((questionId) => {
+    const before = earlier[questionId] || {};
+    ["tests_passed", "tests_total", "paste_signals"].forEach((key) => {
+      if (before[key] !== undefined) marks.feedback[questionId][key] = before[key];
+    });
+  });
   const updated = await query(
     `UPDATE quiz_test_attempts
      SET earned_points = $2::numeric,
@@ -737,6 +883,14 @@ async function updateAttemptMarks(user, attemptId, data = {}, filters = {}) {
     );
   }
 
+  if (existing.quiz_type === "competition" && existing.competition_id) {
+    await syncCompetitionQuizResult(
+      { id: existing.quiz_test_id, competition_id: existing.competition_id, quiz_category: existing.quiz_category },
+      existing.learner_id,
+      existing.learner_grade,
+    );
+  }
+
   return {
     ...updated.rows[0],
     score: marks.score,
@@ -757,4 +911,8 @@ module.exports = {
   getReport,
   getAttemptReview,
   updateAttemptMarks,
+  alignAttemptToQuestions,
+  saveQuestions,
+  storedDetails,
+  withQuestionDetails,
 };

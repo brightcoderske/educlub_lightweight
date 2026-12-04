@@ -3,6 +3,7 @@ const fs = require("fs/promises");
 const path = require("path");
 const competitionsService = require("../services/competitions.service");
 const flutterwave = require("../services/flutterwave.service");
+const { listCompetitionActivities } = require("../services/competitionActivities.service");
 const { uploadUrl } = require("../utils/uploads");
 
 async function list(req, res) {
@@ -299,8 +300,19 @@ async function systemReport(req, res) {
   }
 }
 
+// A competition's quizzes and typing tests in every term, for its page.
+async function activities(req, res) {
+  try {
+    res.json(await listCompetitionActivities(req.user, req.params.id));
+  } catch (error) {
+    console.error("Competition activities error:", error);
+    res.status(error.status || 500).json({ error: error.message || "Failed to load activities" });
+  }
+}
+
 module.exports = {
   list,
+  activities,
   create,
   update,
   uploadBanner,

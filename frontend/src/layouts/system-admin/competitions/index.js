@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import Grid from "@mui/material/Grid";
 import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
@@ -24,6 +24,8 @@ import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
+import { openQuizPerformance } from "layouts/quiz-performance/paths";
+import { competitionPagePath } from "layouts/competition-detail";
 import { apiClient } from "lib/api";
 import { competitionLeaderboardPath, competitionReportEndpoint } from "lib/competitionReport";
 
@@ -51,7 +53,7 @@ function formatDateRange(startDate, endDate) {
 }
 
 function SystemAdminCompetitions() {
-  const { isSystemAdmin } = useAuth();
+  const { user, isSystemAdmin } = useAuth();
   const navigate = useNavigate();
   const [competitions, setCompetitions] = useState([]);
   const [error, setError] = useState("");
@@ -181,7 +183,18 @@ function SystemAdminCompetitions() {
                               />
                             </MDBox>
                           </TableCell>
-                          <TableCell>{competition.name}</TableCell>
+                          <TableCell>
+                            <MDTypography
+                              component={RouterLink}
+                              to={competitionPagePath(user, competition)}
+                              variant="button"
+                              fontWeight="bold"
+                              color="info"
+                              sx={{ "&:hover": { textDecoration: "underline" } }}
+                            >
+                              {competition.name}
+                            </MDTypography>
+                          </TableCell>
                           <TableCell>
                             <Chip
                               label={competition.school_name || "eduClub"}
@@ -260,6 +273,21 @@ function SystemAdminCompetitions() {
                                   }
                                 >
                                   Quiz Setup
+                                </MDButton>
+                              )}
+                              {competition.competition_type !== "typing" && (
+                                <MDButton
+                                  variant="text"
+                                  color="dark"
+                                  size="small"
+                                  onClick={() =>
+                                    openQuizPerformance(user, null, {
+                                      kind: "competition",
+                                      competition: competition.id,
+                                    })
+                                  }
+                                >
+                                  Results
                                 </MDButton>
                               )}
                             </MDBox>

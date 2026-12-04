@@ -19,7 +19,11 @@ import MDProgress from "components/MDProgress";
 import MDTypography from "components/MDTypography";
 import { LearningArt } from "components/DashboardIdentity";
 import { apiClient } from "lib/api";
-import { cancelPythonExecution, runPythonInBrowser } from "lib/pythonRunnerClient";
+import {
+  cancelPythonExecution,
+  newPythonSession,
+  runPythonInBrowser,
+} from "lib/pythonRunnerClient";
 import {
   attachPreviewAutoHeight,
   attachPythonWebBridge,
@@ -37,6 +41,11 @@ import {
 } from "./activityContent";
 import { useActivityDraft } from "./activityDraft";
 import DraftStatus from "./DraftStatus";
+import { ProgramOutput, PythonPictures } from "./PythonConsole";
+import CodingQuestion from "./CodingQuestion";
+import { answersWithCodeRuns } from "./codingAnswers";
+import { blockedPasteProps, countPasteSignal } from "lib/noPaste";
+import CodeSnippet from "components/CodeSnippet";
 import PanelResizer, { useSidebarHidden, useSidebarWidth } from "./PanelResizer";
 import { findActivityNavigation, resolveInitialActivity } from "../learningNavigation";
 
@@ -599,79 +608,6 @@ DiscussionReplyCard.propTypes = {
   }).isRequired,
 };
 
-/** The learner's answer to input(), typed where the program asked for it. */
-// The charts (plt.show()) and animations a Python run drew. Each is a PNG or
-// GIF data URL checked by sanitizePythonImages, shown as a plain picture.
-function PythonPictures({ images }) {
-  return (
-    <MDBox mt={1.5} display="flex" flexDirection="column" gap={1.5}>
-      {images.map((image, index) => (
-        <MDBox key={`${index}-${image.src.length}`}>
-          <MDBox
-            component="img"
-            src={image.src}
-            alt={image.kind === "animation" ? `Animation ${index + 1}` : `Chart ${index + 1}`}
-            sx={{
-              display: "block",
-              maxWidth: "100%",
-              height: "auto",
-              bgcolor: "#ffffff",
-              border: "1px solid #d8dee9",
-              borderRadius: "8px",
-            }}
-          />
-          {image.note && (
-            <MDTypography variant="caption" color="text" display="block" mt={0.5}>
-              {image.note}
-            </MDTypography>
-          )}
-        </MDBox>
-      ))}
-    </MDBox>
-  );
-}
-
-PythonPictures.propTypes = {
-  images: PropTypes.arrayOf(
-    PropTypes.shape({ kind: PropTypes.string, src: PropTypes.string, note: PropTypes.string })
-  ).isRequired,
-};
-
-function ConsoleAnswer({ disabled, onSubmit }) {
-  const [value, setValue] = useState("");
-  return (
-    <input
-      // The learner has just been asked a question: put the cursor there.
-      // eslint-disable-next-line jsx-a11y/no-autofocus
-      autoFocus
-      aria-label="Your answer"
-      value={value}
-      disabled={disabled}
-      onChange={(event) => setValue(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" || disabled) return;
-        event.preventDefault();
-        onSubmit(value);
-      }}
-      style={{
-        font: "inherit",
-        color: "inherit",
-        background: "#eef6ff",
-        border: "none",
-        borderBottom: "2px solid #1a73e8",
-        outline: "none",
-        minWidth: "12ch",
-        padding: "0 4px",
-      }}
-    />
-  );
-}
-
-ConsoleAnswer.propTypes = {
-  disabled: PropTypes.bool.isRequired,
-  onSubmit: PropTypes.func.isRequired,
-};
-
 function ActivityBody({
   activity,
   answers,
@@ -694,6 +630,7 @@ function ActivityBody({
   replyTarget,
   saving,
   onAnswerChange,
+  onPasteSignal,
   onCodeChange,
   onPythonAnswer,
   onHtmlChange,
@@ -947,6 +884,20 @@ function ActivityBody({
                   }}
                 />
               )}
+              {question.question_type !== "coding" && question.code && (
+                <MDBox mt={1}>
+                  <CodeSnippet code={question.code} language={question.code_language} />
+                </MDBox>
+              )}
+              {question.question_type === "coding" && (
+                <CodingQuestion
+                  question={question}
+                  answer={answers[question.id]}
+                  feedback={quizResult?.feedback?.[question.id] || null}
+                  onAnswerChange={onAnswerChange}
+                  onPasteSignal={onPasteSignal}
+                />
+              )}
               <MDBox mt={1} display="flex" flexDirection="column" gap={0.75}>
                 {question.question_type === "matching" &&
                   (question.options || []).map((pair) => (
@@ -1018,7 +969,7 @@ function ActivityBody({
                     ))}
                   </MDBox>
                 )}
-                {!["matching", "ordering"].includes(question.question_type) &&
+                {!["matching", "ordering", "coding"].includes(question.question_type) &&
                   (question.options || []).map((option) => (
                     <MDBox
                       key={option}
@@ -1079,6 +1030,12 @@ function ActivityBody({
                     fullWidth
                     value={answers[question.id] || ""}
                     onChange={(event) => onAnswerChange(question.id, event.target.value)}
+                    // An answer about code shown with the question is typed, not pasted.
+                    inputProps={
+                      question.code
+                        ? blockedPasteProps((kind) => onPasteSignal(question.id, kind))
+                        : undefined
+                    }
                   />
                 )}
               </MDBox>
@@ -1145,6 +1102,11 @@ function ActivityBody({
                 Score: {quizResult.score}% ({quizResult.earned_points}/{quizResult.total_points}{" "}
                 marks)
               </MDTypography>
+              {quizResult.needs_review && (
+                <MDTypography variant="body2" color="text" mt={0.5}>
+                  Some answers are waiting for your teacher to mark them.
+                </MDTypography>
+              )}
             </MDBox>
           )}
         </MDBox>
@@ -1353,35 +1315,17 @@ function ActivityBody({
           <MDTypography variant="caption" color="text" display="block" mt={1.5} mb={0.5}>
             {pythonActivity || pythonWeb ? "Program output" : "Output"}
           </MDTypography>
-          <MDBox
-            component="pre"
-            p={2}
-            borderRadius="md"
-            sx={{
-              bgcolor: "#ffffff",
-              color: "#111827",
-              border: "1px solid #d8dee9",
-              minHeight: 90,
-              overflow: "auto",
-              fontSize: 13,
-              lineHeight: 1.6,
-              whiteSpace: "pre-wrap",
-              wordBreak: "break-word",
-            }}
-          >
-            {codeOutput ||
+          <ProgramOutput
+            text={
+              codeOutput ||
               (pythonActivity || pythonWeb
                 ? "Select Run Python to see your program output."
-                : "Select Run Code to reveal the output.")}
-            {pythonActivity && pythonAwaiting && (
-              <ConsoleAnswer disabled={codeRunning} onSubmit={onPythonAnswer} />
-            )}
-          </MDBox>
-          {pythonActivity && pythonAwaiting && (
-            <MDTypography variant="caption" color="info" display="block" mt={0.5}>
-              Your program is waiting for an answer. Type it in the output and press Enter.
-            </MDTypography>
-          )}
+                : "Select Run Code to reveal the output.")
+            }
+            awaitingInput={Boolean(pythonActivity && pythonAwaiting)}
+            running={codeRunning}
+            onAnswer={onPythonAnswer}
+          />
           {pythonActivity && pythonImages.length > 0 && (
             <PythonPictures images={pythonImages} />
           )}
@@ -1486,6 +1430,7 @@ ActivityBody.propTypes = {
   onCssChange: PropTypes.func.isRequired,
   onJsChange: PropTypes.func.isRequired,
   onAnswerChange: PropTypes.func.isRequired,
+  onPasteSignal: PropTypes.func.isRequired,
   onDiscussionReplyChange: PropTypes.func.isRequired,
   onRunCode: PropTypes.func.isRequired,
   onSetReplyTarget: PropTypes.func.isRequired,
@@ -2044,6 +1989,8 @@ function ModuleLearn() {
   const [pythonImages, setPythonImages] = useState([]);
   const [codePreviewHtml, setCodePreviewHtml] = useState("");
   const [quizResult, setQuizResult] = useState(null);
+  // Refused pastes and large inserts in coding answers, per question, for the teacher.
+  const [pasteSignals, setPasteSignals] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -2214,6 +2161,7 @@ function ModuleLearn() {
       )
     );
     setQuizResult(null);
+    setPasteSignals({});
     setDiscussion(null);
     setDiscussionReply("");
     setReplyTarget(null);
@@ -2384,10 +2332,13 @@ function ModuleLearn() {
     setSaving(true);
     setError("");
     try {
+      const prepared = await answersWithCodeRuns(activeActivity.content?.questions, answers);
       const response = await apiClient.post(
         `/courses/activities/${activeActivity.id}/quiz-attempts`,
         {
-          answers,
+          answers: prepared,
+          // Only quizzes with coding questions carry this; others send what they always did.
+          ...(Object.keys(pasteSignals).length ? { paste_signals: pasteSignals } : {}),
         }
       );
       setQuizResult(response);
@@ -2477,7 +2428,7 @@ function ModuleLearn() {
       return;
     }
     if (isPythonActivity(activeActivity.content || {})) {
-      pythonSessionRef.current = { answers: [], seed: Math.floor(Math.random() * 2 ** 31) };
+      pythonSessionRef.current = newPythonSession();
       setCodeOutput("Preparing Python—this first load happens only once…");
       await runPythonSession(true);
       return;
@@ -2984,6 +2935,9 @@ function ModuleLearn() {
                       codePreviewHtml={codePreviewHtml}
                       replyTarget={replyTarget}
                       onAnswerChange={updateAnswer}
+                      onPasteSignal={(questionId, kind) =>
+                        setPasteSignals((current) => countPasteSignal(current, questionId, kind))
+                      }
                       onCodeChange={setCodeDraft}
                       onPythonAnswer={answerPythonInput}
                       onHtmlChange={setHtmlDraft}

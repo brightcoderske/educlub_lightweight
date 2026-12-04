@@ -22,7 +22,8 @@ const teacherAssignmentsService = require("./teacherAssignments.service");
 const academicService = require("./academic.service");
 const certificatesService = require("./certificates.service");
 const { normalizeActivityGrade } = require("./gradingPolicy");
-const { answersMatch } = require("./quizAnswerPolicy");
+const { questionCodeFields } = require("./codingQuestionFields");
+const { markQuizAnswers, withStaffNotes } = require("./quizMarking.service");
 const {
   sanitizeActivityContent: sanitizeActivityContentForStorage,
 } = require("../utils/richTextSanitizer");
@@ -350,6 +351,17 @@ function normalizeQuestion(question = {}, index = 0, includeAnswer = false) {
     hint: question.hint || "",
   };
 
+  // Set by the author; only then may the default AI mark a typed answer.
+  if (question.ai_marking === true) normalized.ai_marking = true;
+  // A coding question's starter code and tests, or code shown with any other.
+  Object.assign(
+    normalized,
+    questionCodeFields(
+      { ...question, question_type: normalized.question_type },
+      includeAnswer
+    )
+  );
+
   if (includeAnswer) {
     normalized.correct_answer =
       question.correct_answer ?? question.answer ?? question.correct ?? "";
@@ -358,6 +370,7 @@ function normalizeQuestion(question = {}, index = 0, includeAnswer = false) {
 
   return normalized;
 }
+
 
 function sanitizeActivityContent(content = {}, includeAnswers = false) {
   if (!content || typeof content !== "object") return {};
@@ -1058,27 +1071,24 @@ async function submitQuiz(activityId, user = {}, data = {}) {
   if (questions.length === 0)
     throw new Error("This quiz has no questions yet.");
 
-  const answers = data.answers || {};
-  let earned = 0;
   const total = questions.reduce(
     (sum, question) => sum + Number(question.points || 0),
     0
   );
+  const answers = data.answers || {};
+  const { marks, staffNotes, needsReview, earned } = await markQuizAnswers(
+    questions,
+    answers,
+    data.paste_signals,
+    { user, activityId }
+  );
   const feedback = {};
-
   questions.forEach((question) => {
-    const answer = answers[question.id] ?? answers[question.position];
-    const correct = answersMatch(
-      question.correct_answer,
-      answer,
-      question.question_type
-    );
-    if (correct) earned += Number(question.points || 0);
+    const mark = marks[question.id];
     feedback[question.id] = {
-      correct,
-      points: correct ? Number(question.points || 0) : 0,
+      ...mark,
       max_points: Number(question.points || 0),
-      hint: correct ? "" : question.hint || "",
+      hint: mark.correct === false ? question.hint || "" : "",
       explanation: question.explanation || "",
     };
   });
@@ -1103,16 +1113,18 @@ async function submitQuiz(activityId, user = {}, data = {}) {
       attemptNumber.rows[0]?.next_attempt || 1,
       JSON.stringify(answers),
       score,
-      JSON.stringify(feedback),
+      JSON.stringify(withStaffNotes(feedback, staffNotes)),
     ]
   );
 
   const passScore = Number(activity.pass_score ?? 0);
   const passed = score >= passScore;
+  // A quiz with a question only the teacher can mark waits for them.
+  const status = passed ? "graded" : needsReview ? "submitted" : "in_progress";
   await upsertActivityProgress(
     activityId,
     user,
-    { status: passed ? "graded" : "in_progress", score },
+    { status, score },
     { allowQuizCompletion: true, preserveMastery: true }
   );
 
@@ -1124,6 +1136,7 @@ async function submitQuiz(activityId, user = {}, data = {}) {
     feedback,
     passed,
     pass_score: passScore,
+    needs_review: needsReview,
   };
 }
 
