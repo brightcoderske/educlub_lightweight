@@ -13,6 +13,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 
 import MDBox from "components/MDBox";
 import MDTypography from "components/MDTypography";
+import { LARGE_INSERT_CHARS } from "lib/noPaste";
 
 const LINE_HEIGHT_PX = 20;
 
@@ -38,14 +39,57 @@ function languageExtensions(language) {
 // level after `:` or `{`, Tab and Shift+Tab indent, brackets and quotes close
 // themselves, Ctrl+/ comments, Ctrl+F searches. Escape then Tab moves focus on,
 // so the editor is never a keyboard trap.
-function CodeEditor({ value, onChange, language, label, placeholder, rows, readOnly }) {
+// Paste and drop are refused before CodeMirror sees them, and any paste or drop
+// that reaches the editor another way is dropped from the change, so nothing
+// pasted ever lands. Each refusal, and any large insert that still arrives, is
+// reported. See lib/noPaste.js.
+function noPasteExtensions(reportRef) {
+  const refuse = (event) => {
+    event.preventDefault();
+    reportRef.current?.("blocked_pastes");
+    return true;
+  };
+  return [
+    EditorView.domEventHandlers({ paste: refuse, drop: refuse }),
+    EditorState.transactionFilter.of((transaction) =>
+      transaction.isUserEvent("input.paste") || transaction.isUserEvent("input.drop")
+        ? []
+        : transaction
+    ),
+    EditorView.updateListener.of((update) => {
+      update.transactions.forEach((transaction) => {
+        if (!transaction.isUserEvent("input") || transaction.isUserEvent("input.complete")) return;
+        let large = false;
+        transaction.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
+          if (inserted.length >= LARGE_INSERT_CHARS) large = true;
+        });
+        if (large) reportRef.current?.("large_inserts");
+      });
+    }),
+  ];
+}
+
+function CodeEditor({
+  value,
+  onChange,
+  language,
+  label,
+  placeholder,
+  rows,
+  readOnly,
+  blockPaste,
+  onPasteSignal,
+}) {
   const hostRef = useRef(null);
   const viewRef = useRef(null);
   const onChangeRef = useRef(onChange);
   const languageRef = useRef(new Compartment());
   const readOnlyRef = useRef(new Compartment());
 
+  const pasteSignalRef = useRef(onPasteSignal);
+
   onChangeRef.current = onChange;
+  pasteSignalRef.current = onPasteSignal;
 
   useEffect(() => {
     const view = new EditorView({
@@ -59,6 +103,7 @@ function CodeEditor({ value, onChange, language, label, placeholder, rows, readO
           readOnlyRef.current.of(EditorState.readOnly.of(Boolean(readOnly))),
           oneDark,
           placeholder ? placeholderText(placeholder) : [],
+          blockPaste ? noPasteExtensions(pasteSignalRef) : [],
           EditorView.contentAttributes.of({ "aria-label": label || "Code editor" }),
           EditorView.theme({
             "&": { fontSize: "14px", borderRadius: "8px" },
@@ -129,6 +174,8 @@ CodeEditor.defaultProps = {
   placeholder: "",
   rows: 12,
   readOnly: false,
+  blockPaste: false,
+  onPasteSignal: undefined,
 };
 
 CodeEditor.propTypes = {
@@ -139,6 +186,9 @@ CodeEditor.propTypes = {
   placeholder: PropTypes.string,
   rows: PropTypes.number,
   readOnly: PropTypes.bool,
+  // Fixed when the editor opens; a quiz answer editor never changes it.
+  blockPaste: PropTypes.bool,
+  onPasteSignal: PropTypes.func,
 };
 
 export default CodeEditor;

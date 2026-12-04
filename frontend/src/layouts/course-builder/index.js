@@ -40,6 +40,13 @@ import HintDialog from "./dialogs/HintDialog";
 import InteractiveBlockDialog from "./dialogs/InteractiveBlockDialog";
 import ResourceDialog from "./dialogs/ResourceDialog";
 import { cleanImportedHtml, executableSourceFromPayload } from "./dialogs/authoringUtils";
+import {
+  AiMarkingToggle,
+  CodingAnswerReview,
+  CodingQuestionFields,
+  codingQuestionDefaults,
+  codingQuestionForm,
+} from "./CodingQuestionAuthoring";
 
 const activityTypes = [
   "lesson",
@@ -173,9 +180,10 @@ function questionsFromCsv(text) {
 }
 
 function normalizeQuestionForm(question = {}, index = 0) {
+  const questionType = question.question_type || question.type || "multiple_choice";
   return {
     id: question.id || `q${Date.now()}-${index}`,
-    question_type: question.question_type || question.type || "multiple_choice",
+    question_type: questionType,
     prompt: question.prompt || question.question || "",
     options: Array.isArray(question.options) ? question.options : [],
     correct_answer: question.correct_answer || question.answer || "",
@@ -184,6 +192,9 @@ function normalizeQuestionForm(question = {}, index = 0) {
     position: Number(question.position || index + 1),
     hint: question.hint || "",
     explanation: question.explanation || "",
+    // Only questions that use them get these, so other questions save as before.
+    ...(question.ai_marking ? { ai_marking: true } : {}),
+    ...codingQuestionForm({ ...question, question_type: questionType }),
   };
 }
 
@@ -1571,6 +1582,13 @@ function ActivityManagerDialog({
                           value={question.question_type}
                           onChange={(event) => {
                             const questionType = event.target.value;
+                            if (questionType === "coding") {
+                              updateQuestion(index, {
+                                question_type: questionType,
+                                ...codingQuestionDefaults(),
+                              });
+                              return;
+                            }
                             updateQuestion(index, {
                               question_type: questionType,
                               options:
@@ -1599,6 +1617,7 @@ function ActivityManagerDialog({
                           <option value="short_answer">Short answer</option>
                           <option value="matching">Matching pairs</option>
                           <option value="ordering">Arrange in order</option>
+                          <option value="coding">Coding question</option>
                         </MDInput>
                       </Grid>
                       <Grid item xs={6} md={2}>
@@ -1671,7 +1690,25 @@ function ActivityManagerDialog({
                           )}
                         </MDBox>
                       </Grid>
-                      {question.question_type === "short_answer" ? (
+                      {question.question_type === "coding" && (
+                        <Grid item xs={12}>
+                          <CodingQuestionFields
+                            question={question}
+                            onChange={(patch) => updateQuestion(index, patch)}
+                          />
+                        </Grid>
+                      )}
+                      {["short_answer", "coding"].includes(question.question_type) && (
+                        <Grid item xs={12}>
+                          <AiMarkingToggle
+                            checked={question.ai_marking}
+                            onChange={(checked) => updateQuestion(index, { ai_marking: checked })}
+                          />
+                        </Grid>
+                      )}
+                      {question.question_type === "coding" &&
+                      question.answer_format !== "choice" ? null : question.question_type ===
+                        "short_answer" ? (
                         <Grid item xs={12}>
                           <MDInput
                             label="Correct answer"
@@ -1810,14 +1847,17 @@ function ActivityManagerDialog({
                           </MDBox>
                         </Grid>
                       )}
-                      <Grid item xs={12}>
-                        <MDInput
-                          label="Correct option summary"
-                          fullWidth
-                          value={asText(question.correct_answer)}
-                          disabled
-                        />
-                      </Grid>
+                      {(question.question_type !== "coding" ||
+                        question.answer_format === "choice") && (
+                        <Grid item xs={12}>
+                          <MDInput
+                            label="Correct option summary"
+                            fullWidth
+                            value={asText(question.correct_answer)}
+                            disabled
+                          />
+                        </Grid>
+                      )}
                       <Grid item xs={12} md={6}>
                         <MDInput
                           label="Friendly hint"
@@ -2326,17 +2366,31 @@ function ActivityReviewDialog({
                                       <MDTypography variant="caption" fontWeight="bold">
                                         {index + 1}. {question.prompt}
                                       </MDTypography>
-                                      <MDTypography variant="caption" display="block" color="text">
-                                        Learner:{" "}
-                                        {asText(getAnswerValue(row.answers, question)) || "-"}
-                                      </MDTypography>
-                                      <MDTypography
-                                        variant="caption"
-                                        display="block"
-                                        color="success"
-                                      >
-                                        Correct: {asText(question.correct_answer) || "-"}
-                                      </MDTypography>
+                                      {question.question_type === "coding" ? (
+                                        <CodingAnswerReview
+                                          question={question}
+                                          answer={getAnswerValue(row.answers, question)}
+                                          feedback={feedback}
+                                        />
+                                      ) : (
+                                        <>
+                                          <MDTypography
+                                            variant="caption"
+                                            display="block"
+                                            color="text"
+                                          >
+                                            Learner:{" "}
+                                            {asText(getAnswerValue(row.answers, question)) || "-"}
+                                          </MDTypography>
+                                          <MDTypography
+                                            variant="caption"
+                                            display="block"
+                                            color="success"
+                                          >
+                                            Correct: {asText(question.correct_answer) || "-"}
+                                          </MDTypography>
+                                        </>
+                                      )}
                                     </Grid>
                                     <Grid item xs={12} md={4}>
                                       <MDInput

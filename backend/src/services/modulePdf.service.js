@@ -14,10 +14,14 @@ const HIDDEN_KEYS = new Set([
   "isCorrect",
   "solution",
   "solutions",
+  "expected_output",
+  "test_cases",
 ]);
 
 const INTERNAL_KEYS = new Set([
   "id",
+  "test_inputs",
+  "auto_marked",
   "template_activity_id",
   "template_module_id",
   "position",

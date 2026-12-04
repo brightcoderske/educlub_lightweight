@@ -147,6 +147,14 @@ export async function runPythonInBrowser(
   };
 }
 
+/**
+ * A fresh console session: no answers typed yet, and the seed every replay of
+ * this run uses so `random` picks the same numbers each time.
+ */
+export function newPythonSession() {
+  return { answers: [], seed: Math.floor(Math.random() * 2 ** 31) };
+}
+
 export function cancelPythonExecution() {
   if (!runner) return;
   runner.iframe.contentWindow.postMessage(pythonRunnerMessage("cancel"), runner.origin);

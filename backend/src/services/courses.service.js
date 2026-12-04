@@ -22,7 +22,13 @@ const teacherAssignmentsService = require("./teacherAssignments.service");
 const academicService = require("./academic.service");
 const certificatesService = require("./certificates.service");
 const { normalizeActivityGrade } = require("./gradingPolicy");
-const { answersMatch } = require("./quizAnswerPolicy");
+const { answersMatch, markCodingQuestion } = require("./quizAnswerPolicy");
+const { normalizeCodingFields, pasteSignal } = require("./codingQuestionFields");
+const {
+  aiMarkingItem,
+  applyAiMarks,
+  markWithAi,
+} = require("./aiQuizMarking.service");
 const {
   sanitizeActivityContent: sanitizeActivityContentForStorage,
 } = require("../utils/richTextSanitizer");
@@ -350,6 +356,12 @@ function normalizeQuestion(question = {}, index = 0, includeAnswer = false) {
     hint: question.hint || "",
   };
 
+  // Set by the author; only then may the default AI mark a typed answer.
+  if (question.ai_marking === true) normalized.ai_marking = true;
+  if (normalized.question_type === "coding") {
+    Object.assign(normalized, normalizeCodingFields(question, includeAnswer));
+  }
+
   if (includeAnswer) {
     normalized.correct_answer =
       question.correct_answer ?? question.answer ?? question.correct ?? "";
@@ -358,6 +370,7 @@ function normalizeQuestion(question = {}, index = 0, includeAnswer = false) {
 
   return normalized;
 }
+
 
 function sanitizeActivityContent(content = {}, includeAnswers = false) {
   if (!content || typeof content !== "object") return {};
@@ -1065,23 +1078,54 @@ async function submitQuiz(activityId, user = {}, data = {}) {
     0
   );
   const feedback = {};
+  const pasteSignals = data.paste_signals || {};
+  const staffNotes = {};
+  const marks = {};
+  const aiItems = [];
 
   questions.forEach((question) => {
     const answer = answers[question.id] ?? answers[question.position];
-    const correct = answersMatch(
-      question.correct_answer,
-      answer,
-      question.question_type
-    );
-    if (correct) earned += Number(question.points || 0);
+    let mark;
+    if (question.question_type === "coding") {
+      mark = markCodingQuestion(question, answer);
+      const signal = pasteSignal(pasteSignals[question.id]);
+      if (signal) staffNotes[question.id] = signal;
+    } else {
+      const correct = answersMatch(
+        question.correct_answer,
+        answer,
+        question.question_type
+      );
+      mark = { correct, points: correct ? Number(question.points || 0) : 0 };
+    }
+    marks[question.id] = mark;
+    const aiItem = aiMarkingItem(question, answer, mark);
+    if (aiItem) aiItems.push(aiItem);
+  });
+
+  if (aiItems.length) {
+    let aiMarks = null;
+    try {
+      aiMarks = await markWithAi(aiItems, { user, activityId });
+    } catch (error) {
+      console.error("AI quiz marking error:", error.message);
+    }
+    applyAiMarks(marks, aiItems, aiMarks);
+  }
+
+  let needsReview = false;
+  questions.forEach((question) => {
+    const mark = marks[question.id];
+    if (mark.needs_review) needsReview = true;
+    earned += mark.points;
     feedback[question.id] = {
-      correct,
-      points: correct ? Number(question.points || 0) : 0,
+      ...mark,
       max_points: Number(question.points || 0),
-      hint: correct ? "" : question.hint || "",
+      hint: mark.correct === false ? question.hint || "" : "",
       explanation: question.explanation || "",
     };
   });
+  earned = Math.round(earned * 100) / 100;
 
   const score = total ? Math.round((earned / total) * 100) : 0;
   const attemptNumber = await query(
@@ -1103,16 +1147,18 @@ async function submitQuiz(activityId, user = {}, data = {}) {
       attemptNumber.rows[0]?.next_attempt || 1,
       JSON.stringify(answers),
       score,
-      JSON.stringify(feedback),
+      JSON.stringify(withStaffNotes(feedback, staffNotes)),
     ]
   );
 
   const passScore = Number(activity.pass_score ?? 0);
   const passed = score >= passScore;
+  // A quiz with a question only the teacher can mark waits for them.
+  const status = passed ? "graded" : needsReview ? "submitted" : "in_progress";
   await upsertActivityProgress(
     activityId,
     user,
-    { status: passed ? "graded" : "in_progress", score },
+    { status, score },
     { allowQuizCompletion: true, preserveMastery: true }
   );
 
@@ -1124,7 +1170,17 @@ async function submitQuiz(activityId, user = {}, data = {}) {
     feedback,
     passed,
     pass_score: passScore,
+    needs_review: needsReview,
   };
+}
+
+// Stored with the attempt for the review page; the learner's reply leaves it out.
+function withStaffNotes(feedback, staffNotes) {
+  const stored = { ...feedback };
+  Object.entries(staffNotes).forEach(([questionId, pasteSignals]) => {
+    stored[questionId] = { ...stored[questionId], paste_signals: pasteSignals };
+  });
+  return stored;
 }
 
 async function getModuleLearning(courseId, moduleId, user = {}) {
