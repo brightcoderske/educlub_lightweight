@@ -138,7 +138,9 @@ AuthBackdrop.propTypes = {
  * The logo in a navy disc with the name and its tagline beside it. The logo's
  * "EDU" lettering is white, so it is never set straight onto a white ground.
  */
-export function BrandWordmark({ size = 56, light = false }) {
+export function BrandWordmark({ size = 56, light = false, phoneSize = null }) {
+  // With phoneSize the mark is smaller on a phone and drops its tagline there.
+  const at = (scale) => (phoneSize ? { xs: phoneSize * scale, sm: size * scale } : size * scale);
   return (
     <MDBox display="flex" alignItems="center" gap={1.25}>
       <MDBox
@@ -147,8 +149,8 @@ export function BrandWordmark({ size = 56, light = false }) {
         justifyContent="center"
         borderRadius="50%"
         sx={{
-          width: size,
-          height: size,
+          width: at(1),
+          height: at(1),
           flexShrink: 0,
           backgroundColor: BRAND.navy,
           border: "2px solid #ffffff",
@@ -164,7 +166,7 @@ export function BrandWordmark({ size = 56, light = false }) {
           fontWeight="bold"
           sx={{
             color: light ? "#ffffff" : BRAND.navy,
-            fontSize: size * 0.5,
+            fontSize: at(0.5),
             letterSpacing: "-0.02em",
             lineHeight: 1.05,
           }}
@@ -176,7 +178,7 @@ export function BrandWordmark({ size = 56, light = false }) {
         </MDTypography>
         <MDTypography
           component="span"
-          display="block"
+          display={phoneSize ? { xs: "none", sm: "block" } : "block"}
           fontWeight="medium"
           sx={{
             color: light ? "rgba(255, 255, 255, 0.85)" : BRAND.blue,
@@ -195,6 +197,7 @@ export function BrandWordmark({ size = 56, light = false }) {
 BrandWordmark.propTypes = {
   size: PropTypes.number,
   light: PropTypes.bool,
+  phoneSize: PropTypes.number,
 };
 
 /** A Material icon placed before an input's text, in the brand navy. */
@@ -235,8 +238,9 @@ export function PhotoPanel({ title, highlight, subtitle, features, showBrand = t
         sx={{
           position: { xs: "relative", md: "absolute" },
           zIndex: 1,
-          width: { xs: "100%", md: "96%" },
-          right: { md: "-2%" },
+          // Kept clear of the right edge, which the form card overlaps.
+          width: { xs: "100%", md: "90%" },
+          right: { md: "9%" },
           top: { md: showBrand ? 96 : 24 },
           mt: { xs: 1, md: 0 },
         }}

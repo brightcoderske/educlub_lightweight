@@ -174,10 +174,10 @@ test("public pages size brand images and use accessible muted text", () => {
   const source = readFileSync(resolve(__dirname, "../layouts/public-site/index.js"), "utf8");
   // The logo must not shift the header as it loads: the site uses the shared
   // wordmark at a set size, and the wordmark holds its image in a disc with a
-  // fixed width and height.
+  // fixed width and height (a smaller fixed size on a phone).
   const brand = readFileSync(resolve(__dirname, "../components/Brand/index.js"), "utf8");
   expect(source).toMatch(/<BrandWordmark size=\{\d+\}/);
-  expect(brand).toMatch(/width: size,\s*height: size,/);
+  expect(brand).toMatch(/width: at\(1\),\s*height: at\(1\),/);
   expect(brand).toContain('component="span"');
   expect(source).toContain("#455a64");
 });

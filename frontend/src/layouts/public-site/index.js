@@ -29,6 +29,14 @@ import usePublicSeo from "./usePublicSeo";
 // The header row's height, so it never jumps as the page loads.
 const HEADER_HEIGHT = 72;
 
+// Smaller header buttons on a phone, so the logo, Log in, Register and the menu
+// all fit on one row.
+const PHONE_BUTTON_SX = {
+  minWidth: { xs: 0, sm: 64 },
+  px: { xs: 1.25, sm: 2 },
+  fontSize: { xs: "0.85rem", sm: "0.95rem" },
+};
+
 const ACTION_SX = {
   primary: PRIMARY_BUTTON_SX,
   secondary: SECONDARY_BUTTON_SX,
@@ -276,7 +284,7 @@ export function PublicHeader() {
       <MDBox
         maxWidth="1440px"
         mx="auto"
-        px={{ xs: 1.5, md: 3, lg: 5 }}
+        px={{ xs: 1, sm: 1.5, md: 3, lg: 5 }}
         height={HEADER_HEIGHT}
         display="flex"
         alignItems="center"
@@ -291,7 +299,7 @@ export function PublicHeader() {
           flexShrink={0}
           sx={{ textDecoration: "none" }}
         >
-          <BrandWordmark size={46} />
+          <BrandWordmark size={46} phoneSize={36} />
         </MDBox>
 
         <MDBox
@@ -308,30 +316,30 @@ export function PublicHeader() {
           ))}
         </MDBox>
 
-        <MDBox display="flex" alignItems="center" gap={1} flexShrink={0}>
+        <MDBox display="flex" alignItems="center" gap={{ xs: 0.5, sm: 1 }} flexShrink={0}>
           <MDButton
             variant="outlined"
             size="small"
             onClick={() => navigate("/login")}
-            sx={{ ...SECONDARY_BUTTON_SX, display: { xs: "none", sm: "inline-flex" } }}
+            sx={{ ...SECONDARY_BUTTON_SX, ...PHONE_BUTTON_SX }}
           >
-            <Icon sx={{ mr: 0.75 }}>login</Icon>
+            <Icon sx={{ mr: 0.75, display: { xs: "none", sm: "inline-block" } }}>login</Icon>
             Log in
           </MDButton>
           <MDButton
             variant="contained"
             size="small"
             onClick={() => navigate("/register")}
-            sx={PRIMARY_BUTTON_SX}
+            sx={{ ...PRIMARY_BUTTON_SX, ...PHONE_BUTTON_SX }}
           >
             Register
           </MDButton>
           <IconButton
             aria-label="Open menu"
             onClick={() => setDrawerOpen(true)}
-            sx={{ display: { lg: "none" }, color: BRAND.navy }}
+            sx={{ display: { lg: "none" }, color: BRAND.navy, p: { xs: 0.5, sm: 1 } }}
           >
-            <Icon fontSize="large">menu</Icon>
+            <Icon sx={{ fontSize: { xs: "1.9rem !important", sm: "2.2rem !important" } }}>menu</Icon>
           </IconButton>
         </MDBox>
       </MDBox>

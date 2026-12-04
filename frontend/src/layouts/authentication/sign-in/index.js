@@ -8,6 +8,7 @@ import MDInput from "components/MDInput";
 import PasswordField from "components/PasswordField";
 import MDButton from "components/MDButton";
 import { useAuth } from "context/AuthContext";
+import { PublicHeader } from "layouts/public-site";
 import {
   AuthBackdrop,
   BRAND,
@@ -108,7 +109,7 @@ function SignIn() {
 
   const signInForm = (
     <MDBox component="form" noValidate onSubmit={handleLogin}>
-      <FormHeading title="Welcome to eduClub" subtitle="Sign in to access your account" />
+      <FormHeading title="Hello, champion!" subtitle="Log in to continue your learning" />
       <MDBox mb={2.5}>
         <MDInput
           type="text"
@@ -248,6 +249,8 @@ function SignIn() {
 
   return (
     <AuthBackdrop>
+      <MDBox width="100%" display="flex" flexDirection="column">
+      <PublicHeader />
       <MDBox
         width="100%"
         maxWidth="1280px"
@@ -262,12 +265,14 @@ function SignIn() {
           gap={{ xs: 2, md: 0 }}
         >
           <PhotoPanel
-            title="Empower your school's computer club with"
-            highlight="eduClub"
-            subtitle="Coding, robotics, AI and digital skills for Grade 1 to Grade 9"
+            title="Welcome back to your"
+            highlight="learning journey"
+            subtitle="Build your tech skills with coding, robotics, AI and more."
             features={FEATURES}
+            showBrand={false}
           />
-          <MDBox position="relative" zIndex={4} ml={{ md: -7 }}>
+          {/* On a phone the form comes first, so nobody scrolls to log in. */}
+          <MDBox position="relative" zIndex={4} ml={{ md: -7 }} order={{ xs: -1, md: 0 }}>
             <FormCard>{mfaRequired ? mfaForm : signInForm}</FormCard>
           </MDBox>
         </MDBox>
@@ -289,6 +294,7 @@ function SignIn() {
             <QuietLink to="/user-agreement">User agreement</QuietLink>
           </MDBox>
         </MDBox>
+      </MDBox>
       </MDBox>
     </AuthBackdrop>
   );
