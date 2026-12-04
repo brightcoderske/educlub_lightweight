@@ -66,18 +66,18 @@ function Courses() {
     setLoading(!cached && !background);
     setError("");
     try {
-      const response = await apiClient.get("/courses");
+      const response = await apiClient.getList("/courses");
       setCourses(response);
       if (user?.role === "school_admin") {
         const templateResponse = await apiClient
-          .get("/course-templates?category=standard")
+          .getList("/course-templates?category=standard")
           .catch((err) => {
             throw new Error(`Templates: ${err.message}`);
           });
-        const teacherResponse = await apiClient.get("/users?role=teacher").catch((err) => {
+        const teacherResponse = await apiClient.getList("/users?role=teacher").catch((err) => {
           throw new Error(`Teachers: ${err.message}`);
         });
-        const assignmentResponse = await apiClient.get("/teacher-assignments").catch((err) => {
+        const assignmentResponse = await apiClient.getList("/teacher-assignments").catch((err) => {
           throw new Error(`Teacher assignments: ${err.message}`);
         });
         setTemplates(templateResponse);

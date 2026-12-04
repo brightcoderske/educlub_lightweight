@@ -190,7 +190,7 @@ function SchoolAdminProgress() {
       });
       if (grade) params.set("grade", grade);
       if (stream) params.set("stream", stream);
-      setRows(await apiClient.get(`/leaderboard/school-course-progress?${params.toString()}`));
+      setRows(await apiClient.getList(`/leaderboard/school-course-progress?${params.toString()}`));
     } catch (err) {
       setError(err.message);
     } finally {

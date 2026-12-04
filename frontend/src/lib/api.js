@@ -49,12 +49,16 @@ function isJsonResponse(response) {
   return (response.headers.get("content-type") || "").includes("application/json");
 }
 
+// Marks a reply that claimed to be JSON but could not be parsed: one cut off
+// part way, as happens when the host stops the server mid-answer under load.
+const INVALID_JSON = Symbol("invalidJson");
+
 async function parseApiResponse(response) {
   if (isJsonResponse(response)) {
     try {
       return await response.json();
     } catch (error) {
-      return { error: "Server returned an invalid JSON response." };
+      return { error: "Server returned an invalid JSON response.", [INVALID_JSON]: true };
     }
   }
 
@@ -95,7 +99,9 @@ class ApiClient {
     }
 
     // Only "No Content" may succeed without JSON; anything else is not the API.
-    if (response.status !== 204 && !isJsonResponse(response)) {
+    // A reply that broke off part way is not data either: handed to a page as
+    // { error } it crashed lists with "z.forEach is not a function".
+    if ((response.status !== 204 && !isJsonResponse(response)) || payload?.[INVALID_JSON]) {
       const error = new Error(UNREADABLE_REPLY_MESSAGE);
       error.status = response.status;
       throw error;
@@ -156,6 +162,16 @@ class ApiClient {
 
   async get(endpoint) {
     return this.request("GET", endpoint);
+  }
+
+  /** A GET whose answer must be a list: anything else is an error, not data. */
+  async getList(endpoint) {
+    const payload = await this.get(endpoint);
+    if (Array.isArray(payload)) return payload;
+    const error = new Error(UNREADABLE_REPLY_MESSAGE);
+    error.payload = payload;
+    console.error(`Expected a list from ${endpoint}`, payload);
+    throw error;
   }
 
   async download(endpoint) {

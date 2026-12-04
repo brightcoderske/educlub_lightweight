@@ -81,3 +81,30 @@ test("JSON and No Content replies still succeed", async () => {
   await expect(apiClient.parseResponse(json)).resolves.toEqual([{ id: 1 }]);
   await expect(apiClient.parseResponse(empty)).resolves.toBeDefined();
 });
+
+// A reply cut off part way under load used to reach the page as { error }, and
+// Learner progress crashed on "z.forEach is not a function".
+test("a JSON reply that breaks off part way is an error, not data", async () => {
+  const response = {
+    headers: { get: () => "application/json; charset=utf-8" },
+    json: async () => {
+      throw new SyntaxError("Unexpected end of JSON input");
+    },
+    ok: true,
+    status: 200,
+  };
+
+  await expect(apiClient.parseResponse(response)).rejects.toThrow(UNREADABLE_REPLY_MESSAGE);
+});
+
+test("getList refuses an answer that is not a list", async () => {
+  const get = jest.spyOn(apiClient, "get");
+  const quiet = jest.spyOn(console, "error").mockImplementation(() => {});
+  get.mockResolvedValueOnce([{ id: 1 }]).mockResolvedValueOnce({ courses: [] });
+
+  await expect(apiClient.getList("/courses")).resolves.toEqual([{ id: 1 }]);
+  await expect(apiClient.getList("/courses")).rejects.toThrow(UNREADABLE_REPLY_MESSAGE);
+
+  get.mockRestore();
+  quiet.mockRestore();
+});
