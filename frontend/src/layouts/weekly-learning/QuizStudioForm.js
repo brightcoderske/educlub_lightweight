@@ -11,6 +11,12 @@ import MDButton from "components/MDButton";
 import MDInput from "components/MDInput";
 import MDTypography from "components/MDTypography";
 import {
+  AiMarkingToggle,
+  CodeSnippetField,
+  CodingQuestionFields,
+  codingQuestionDefaults,
+} from "layouts/course-builder/CodingQuestionAuthoring";
+import {
   addAcceptableAnswer,
   normalizeAcceptableAnswers,
   removeAcceptableAnswer,
@@ -26,6 +32,20 @@ const typeLabels = {
   short_answer: "Short Answer",
   matching: "Matching Pairs",
   ordering: "Arrange in Order",
+  coding: "Coding Question",
+};
+const previewCodeSx = {
+  m: 0,
+  mb: 1.5,
+  p: 1,
+  fontSize: 12,
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  whiteSpace: "pre-wrap",
+  color: "#e2e8f0",
+  bgcolor: "#1e293b",
+  borderRadius: "8px",
+  maxHeight: 160,
+  overflow: "auto",
 };
 const surfaceSx = {
   border: "1px solid #e3e9f1",
@@ -141,7 +161,16 @@ function LivePreview({ question, index, total }) {
             sx={{ width: "100%", maxHeight: 145, objectFit: "contain", borderRadius: "10px" }}
           />
         )}
-        {question.question_type === "short_answer" ? (
+        {question.code && (
+          <MDBox component="pre" sx={previewCodeSx}>
+            {question.code}
+          </MDBox>
+        )}
+        {question.question_type === "coding" ? (
+          <MDTypography variant="caption" color="text">
+            The learner writes and runs Python here.
+          </MDTypography>
+        ) : question.question_type === "short_answer" ? (
           <MDBox
             sx={{ height: 42, border: "1px solid #dfe5ed", borderRadius: "9px", bgcolor: "#fff" }}
           />
@@ -203,6 +232,13 @@ function QuestionEditor({
   if (!question) return null;
 
   const changeType = (questionType) => {
+    if (questionType === "coding") {
+      updateQuizQuestion(questionIndex, {
+        question_type: questionType,
+        ...codingQuestionDefaults(),
+      });
+      return;
+    }
     updateQuizQuestion(questionIndex, {
       question_type: questionType,
       options:
@@ -283,7 +319,29 @@ function QuestionEditor({
         </MDBox>
       </Grid>
 
-      {question.question_type === "matching" ? (
+      <Grid item xs={12}>
+        {question.question_type === "coding" ? (
+          <CodingQuestionFields
+            question={question}
+            onChange={(patch) => updateQuizQuestion(questionIndex, patch)}
+          />
+        ) : (
+          <CodeSnippetField
+            question={question}
+            onChange={(patch) => updateQuizQuestion(questionIndex, patch)}
+          />
+        )}
+      </Grid>
+      {["short_answer", "coding"].includes(question.question_type) && (
+        <Grid item xs={12}>
+          <AiMarkingToggle
+            checked={question.ai_marking}
+            onChange={(checked) => updateQuizQuestion(questionIndex, { ai_marking: checked })}
+          />
+        </Grid>
+      )}
+
+      {question.question_type === "coding" ? null : question.question_type === "matching" ? (
         <Grid item xs={12}>
           <MDTypography variant="caption" color="dark" fontWeight="bold" display="block" mb={1}>
             Matching pairs

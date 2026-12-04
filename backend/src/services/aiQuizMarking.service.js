@@ -30,31 +30,26 @@ function aiMarkingItem(question = {}, answer, mark = {}) {
   };
   if (question.question_type === "short_answer") {
     if (typeof answer !== "string" || isBlank(answer)) return null;
-    return { ...base, kind: "short answer", accepted_answers: question.correct_answer, learner_answer: clip(answer) };
+    return {
+      ...base,
+      kind: "short answer",
+      ...(question.code ? { code: clip(question.code) } : {}),
+      accepted_answers: question.correct_answer,
+      learner_answer: clip(answer),
+    };
   }
   if (question.question_type !== "coding") return null;
 
-  if (question.coding_mode === "write") {
-    // Programs with tests are marked by what they print; AI marks the rest.
-    if (codingTests(question).length) return null;
-    const code = typeof answer?.code === "string" ? answer.code : "";
-    if (!code.trim() || code.trim() === String(question.code || "").trim()) return null;
-    return {
-      ...base,
-      kind: "write code",
-      starter_code: clip(question.code),
-      model_answer: clip(question.correct_answer),
-      learner_code: clip(code),
-    };
-  }
-  if (!["short", "output"].includes(question.answer_format)) return null;
-  if (typeof answer !== "string" || isBlank(answer)) return null;
+  // Programs with tests are marked by what they print; AI marks the rest.
+  if (codingTests(question).length) return null;
+  const code = typeof answer?.code === "string" ? answer.code : "";
+  if (!code.trim() || code.trim() === String(question.code || "").trim()) return null;
   return {
     ...base,
-    kind: question.answer_format === "output" ? "what does this code print" : "what does this code do",
-    code: clip(question.code),
-    expected_answer: question.correct_answer,
-    learner_answer: clip(answer),
+    kind: "write code",
+    starter_code: clip(question.code),
+    model_answer: clip(question.correct_answer),
+    learner_code: clip(code),
   };
 }
 

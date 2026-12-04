@@ -31,7 +31,6 @@ test("written code goes to AI only without tests and only when changed", () => {
   const write = {
     id: "q2",
     question_type: "coding",
-    coding_mode: "write",
     code: "# start\n",
     points: 3,
     ai_marking: true,

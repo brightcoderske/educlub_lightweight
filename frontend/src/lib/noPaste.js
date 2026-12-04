@@ -1,8 +1,10 @@
 /**
- * Answer boxes that must be typed, not pasted: coding questions in quizzes.
+ * Answer boxes that must be typed, not pasted: coding questions in quizzes,
+ * and typed answers about code shown with a question.
  *
  * Pasting and dropping text are refused quietly, with no message, so a learner
- * who tries simply sees nothing happen. Copying out stays allowed. Each refusal,
+ * who tries simply sees nothing happen. Copying out of an answer stays allowed
+ * (the code shown with a question cannot be copied: see CodeSnippet). Each refusal,
  * and any large piece of text that still arrives at once (a phone keyboard's
  * clipboard suggestion, say), is reported so the teacher can see it beside the
  * answer. It never changes a mark.
@@ -12,11 +14,6 @@
 export const LARGE_INSERT_CHARS = 25;
 
 const BLOCKED_INPUT_TYPES = new Set(["insertFromPaste", "insertFromDrop", "insertFromYank"]);
-
-/** Whether `next` is `previous` with a large piece of text added in one go. */
-export function isLargeInsert(previous, next) {
-  return String(next ?? "").length - String(previous ?? "").length >= LARGE_INSERT_CHARS;
-}
 
 /**
  * Props for an <input> or <textarea> (or MUI's inputProps) that refuse paste

@@ -22,13 +22,8 @@ const teacherAssignmentsService = require("./teacherAssignments.service");
 const academicService = require("./academic.service");
 const certificatesService = require("./certificates.service");
 const { normalizeActivityGrade } = require("./gradingPolicy");
-const { answersMatch, markCodingQuestion } = require("./quizAnswerPolicy");
-const { normalizeCodingFields, pasteSignal } = require("./codingQuestionFields");
-const {
-  aiMarkingItem,
-  applyAiMarks,
-  markWithAi,
-} = require("./aiQuizMarking.service");
+const { questionCodeFields } = require("./codingQuestionFields");
+const { markQuizAnswers, withStaffNotes } = require("./quizMarking.service");
 const {
   sanitizeActivityContent: sanitizeActivityContentForStorage,
 } = require("../utils/richTextSanitizer");
@@ -358,9 +353,14 @@ function normalizeQuestion(question = {}, index = 0, includeAnswer = false) {
 
   // Set by the author; only then may the default AI mark a typed answer.
   if (question.ai_marking === true) normalized.ai_marking = true;
-  if (normalized.question_type === "coding") {
-    Object.assign(normalized, normalizeCodingFields(question, includeAnswer));
-  }
+  // A coding question's starter code and tests, or code shown with any other.
+  Object.assign(
+    normalized,
+    questionCodeFields(
+      { ...question, question_type: normalized.question_type },
+      includeAnswer
+    )
+  );
 
   if (includeAnswer) {
     normalized.correct_answer =
@@ -1071,53 +1071,20 @@ async function submitQuiz(activityId, user = {}, data = {}) {
   if (questions.length === 0)
     throw new Error("This quiz has no questions yet.");
 
-  const answers = data.answers || {};
-  let earned = 0;
   const total = questions.reduce(
     (sum, question) => sum + Number(question.points || 0),
     0
   );
+  const answers = data.answers || {};
+  const { marks, staffNotes, needsReview, earned } = await markQuizAnswers(
+    questions,
+    answers,
+    data.paste_signals,
+    { user, activityId }
+  );
   const feedback = {};
-  const pasteSignals = data.paste_signals || {};
-  const staffNotes = {};
-  const marks = {};
-  const aiItems = [];
-
-  questions.forEach((question) => {
-    const answer = answers[question.id] ?? answers[question.position];
-    let mark;
-    if (question.question_type === "coding") {
-      mark = markCodingQuestion(question, answer);
-      const signal = pasteSignal(pasteSignals[question.id]);
-      if (signal) staffNotes[question.id] = signal;
-    } else {
-      const correct = answersMatch(
-        question.correct_answer,
-        answer,
-        question.question_type
-      );
-      mark = { correct, points: correct ? Number(question.points || 0) : 0 };
-    }
-    marks[question.id] = mark;
-    const aiItem = aiMarkingItem(question, answer, mark);
-    if (aiItem) aiItems.push(aiItem);
-  });
-
-  if (aiItems.length) {
-    let aiMarks = null;
-    try {
-      aiMarks = await markWithAi(aiItems, { user, activityId });
-    } catch (error) {
-      console.error("AI quiz marking error:", error.message);
-    }
-    applyAiMarks(marks, aiItems, aiMarks);
-  }
-
-  let needsReview = false;
   questions.forEach((question) => {
     const mark = marks[question.id];
-    if (mark.needs_review) needsReview = true;
-    earned += mark.points;
     feedback[question.id] = {
       ...mark,
       max_points: Number(question.points || 0),
@@ -1125,7 +1092,6 @@ async function submitQuiz(activityId, user = {}, data = {}) {
       explanation: question.explanation || "",
     };
   });
-  earned = Math.round(earned * 100) / 100;
 
   const score = total ? Math.round((earned / total) * 100) : 0;
   const attemptNumber = await query(
@@ -1172,15 +1138,6 @@ async function submitQuiz(activityId, user = {}, data = {}) {
     pass_score: passScore,
     needs_review: needsReview,
   };
-}
-
-// Stored with the attempt for the review page; the learner's reply leaves it out.
-function withStaffNotes(feedback, staffNotes) {
-  const stored = { ...feedback };
-  Object.entries(staffNotes).forEach(([questionId, pasteSignals]) => {
-    stored[questionId] = { ...stored[questionId], paste_signals: pasteSignals };
-  });
-  return stored;
 }
 
 async function getModuleLearning(courseId, moduleId, user = {}) {

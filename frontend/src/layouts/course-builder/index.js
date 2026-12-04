@@ -42,10 +42,12 @@ import ResourceDialog from "./dialogs/ResourceDialog";
 import { cleanImportedHtml, executableSourceFromPayload } from "./dialogs/authoringUtils";
 import {
   AiMarkingToggle,
+  AnswerSignals,
+  CodeSnippetField,
   CodingAnswerReview,
   CodingQuestionFields,
   codingQuestionDefaults,
-  codingQuestionForm,
+  questionCodeForm,
 } from "./CodingQuestionAuthoring";
 
 const activityTypes = [
@@ -194,7 +196,7 @@ function normalizeQuestionForm(question = {}, index = 0) {
     explanation: question.explanation || "",
     // Only questions that use them get these, so other questions save as before.
     ...(question.ai_marking ? { ai_marking: true } : {}),
-    ...codingQuestionForm({ ...question, question_type: questionType }),
+    ...questionCodeForm({ ...question, question_type: questionType }),
   };
 }
 
@@ -1690,14 +1692,19 @@ function ActivityManagerDialog({
                           )}
                         </MDBox>
                       </Grid>
-                      {question.question_type === "coding" && (
-                        <Grid item xs={12}>
+                      <Grid item xs={12}>
+                        {question.question_type === "coding" ? (
                           <CodingQuestionFields
                             question={question}
                             onChange={(patch) => updateQuestion(index, patch)}
                           />
-                        </Grid>
-                      )}
+                        ) : (
+                          <CodeSnippetField
+                            question={question}
+                            onChange={(patch) => updateQuestion(index, patch)}
+                          />
+                        )}
+                      </Grid>
                       {["short_answer", "coding"].includes(question.question_type) && (
                         <Grid item xs={12}>
                           <AiMarkingToggle
@@ -1706,8 +1713,7 @@ function ActivityManagerDialog({
                           />
                         </Grid>
                       )}
-                      {question.question_type === "coding" &&
-                      question.answer_format !== "choice" ? null : question.question_type ===
+                      {question.question_type === "coding" ? null : question.question_type ===
                         "short_answer" ? (
                         <Grid item xs={12}>
                           <MDInput
@@ -1847,8 +1853,7 @@ function ActivityManagerDialog({
                           </MDBox>
                         </Grid>
                       )}
-                      {(question.question_type !== "coding" ||
-                        question.answer_format === "choice") && (
+                      {question.question_type !== "coding" && (
                         <Grid item xs={12}>
                           <MDInput
                             label="Correct option summary"
@@ -2368,7 +2373,6 @@ function ActivityReviewDialog({
                                       </MDTypography>
                                       {question.question_type === "coding" ? (
                                         <CodingAnswerReview
-                                          question={question}
                                           answer={getAnswerValue(row.answers, question)}
                                           feedback={feedback}
                                         />
@@ -2389,6 +2393,7 @@ function ActivityReviewDialog({
                                           >
                                             Correct: {asText(question.correct_answer) || "-"}
                                           </MDTypography>
+                                          <AnswerSignals feedback={feedback} />
                                         </>
                                       )}
                                     </Grid>
@@ -3614,7 +3619,9 @@ function CourseBuilder() {
       ? `Synced: ${counts.join(", ")}.`
       : "Synced. Everything was already up to date.";
     const extra = notInTemplate.length
-      ? ` ${notInTemplate.length} module${notInTemplate.length === 1 ? "" : "s"} in this course ${notInTemplate.length === 1 ? "is" : "are"} not in the template and ${notInTemplate.length === 1 ? "was" : "were"} left untouched.`
+      ? ` ${notInTemplate.length} module${notInTemplate.length === 1 ? "" : "s"} in this course ${
+          notInTemplate.length === 1 ? "is" : "are"
+        } not in the template and ${notInTemplate.length === 1 ? "was" : "were"} left untouched.`
       : "";
     return headline + extra;
   };
@@ -3628,7 +3635,7 @@ function CourseBuilder() {
       setMessage(
         action === "sync"
           ? describeSync(result && result.sync_summary)
-          : "Template content restored.",
+          : "Template content restored."
       );
       await loadBuilder();
     } catch (err) {

@@ -4,22 +4,14 @@ import Chip from "@mui/material/Chip";
 
 import MDBox from "components/MDBox";
 import MDButton from "components/MDButton";
-import MDInput from "components/MDInput";
 import MDTypography from "components/MDTypography";
-import { blockedPasteProps, isLargeInsert } from "lib/noPaste";
 import { newPythonSession, runPythonInBrowser } from "lib/pythonRunnerClient";
 import { ProgramOutput, PythonPictures } from "./PythonConsole";
 import { writtenCode } from "./codingAnswers";
 
 const CodeEditor = lazy(() => import("components/CodeEditor"));
 
-const MONOSPACE = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
-
-function snippetRows(code) {
-  return Math.min(14, Math.max(3, String(code || "").split("\n").length));
-}
-
-// How the learner's answer to "write code" will be marked, said before they start.
+// How the learner's code will be marked, said before they start.
 function markingNote(question) {
   if (question.auto_marked) {
     return "When you submit, your program is run with test answers and what it prints is checked.";
@@ -97,23 +89,14 @@ function useQuestionProgram() {
 }
 
 /**
- * A quiz question about code. "What does this code do?" shows the code, read
- * only and highlighted, and is answered by choosing (the quiz's usual option
- * list), a short answer, or the output. "Write code that does this" gives the
- * learner an editor and the Python runner. Neither answer box takes pasted or
- * dropped text.
+ * A coding question: the learner types a Python program into the editor
+ * (starting from the author's starter code) and can run it with the Python
+ * runner. The editor takes no pasted or dropped text.
  */
 function CodingQuestion({ question, answer, feedback, onAnswerChange, onPasteSignal }) {
   const program = useQuestionProgram();
-  const write = question.coding_mode === "write";
   const report = (kind) => onPasteSignal(question.id, kind);
   const code = writtenCode(question, answer);
-
-  const typedAnswer = (event) => {
-    const next = event.target.value;
-    if (isLargeInsert(answer, next)) report("large_inserts");
-    onAnswerChange(question.id, next);
-  };
 
   const editorFallback = (
     <MDTypography variant="caption" color="text" display="block" my={1}>
@@ -129,79 +112,44 @@ function CodingQuestion({ question, answer, feedback, onAnswerChange, onPasteSig
         color="info"
         variant="outlined"
         sx={{ alignSelf: "flex-start" }}
-        label={write ? "Write code that does this" : "What does this code do?"}
+        label="Write the code"
       />
       <Suspense fallback={editorFallback}>
-        {write ? (
-          <CodeEditor
-            label="Your Python code"
-            language="python"
-            rows={10}
-            placeholder="Type your Python program here…"
-            value={code}
-            onChange={(next) => onAnswerChange(question.id, { code: next })}
-            blockPaste
-            onPasteSignal={report}
-          />
-        ) : (
-          <CodeEditor
-            label="Code"
-            language={question.code_language === "html" ? "html" : "python"}
-            rows={snippetRows(question.code)}
-            value={question.code || ""}
-            readOnly
-          />
-        )}
+        <CodeEditor
+          label="Your Python code"
+          language="python"
+          rows={10}
+          placeholder="Type your Python program here…"
+          value={code}
+          onChange={(next) => onAnswerChange(question.id, { code: next })}
+          blockPaste
+          onPasteSignal={report}
+        />
       </Suspense>
 
-      {!write && question.answer_format === "short" && (
-        <MDInput
-          label="Your answer"
-          fullWidth
-          value={typeof answer === "string" ? answer : ""}
-          onChange={typedAnswer}
-          inputProps={blockedPasteProps(report)}
+      <MDBox display="flex" alignItems="center" gap={1} flexWrap="wrap">
+        <MDButton
+          variant="gradient"
+          color="info"
+          size="small"
+          disabled={program.running}
+          onClick={() => program.start(code)}
+        >
+          {program.running ? "Running Python…" : "Run Python"}
+        </MDButton>
+        <MDTypography variant="caption" color="text">
+          {markingNote(question)}
+        </MDTypography>
+      </MDBox>
+      {(program.output || program.running) && (
+        <ProgramOutput
+          text={program.output}
+          awaitingInput={program.awaitingInput}
+          running={program.running}
+          onAnswer={(text) => program.answer(code, text)}
         />
       )}
-      {!write && question.answer_format === "output" && (
-        <MDInput
-          label="What will it print?"
-          fullWidth
-          multiline
-          minRows={3}
-          value={typeof answer === "string" ? answer : ""}
-          onChange={typedAnswer}
-          inputProps={{ ...blockedPasteProps(report), style: { fontFamily: MONOSPACE } }}
-        />
-      )}
-
-      {write && (
-        <>
-          <MDBox display="flex" alignItems="center" gap={1} flexWrap="wrap">
-            <MDButton
-              variant="gradient"
-              color="info"
-              size="small"
-              disabled={program.running}
-              onClick={() => program.start(code)}
-            >
-              {program.running ? "Running Python…" : "Run Python"}
-            </MDButton>
-            <MDTypography variant="caption" color="text">
-              {markingNote(question)}
-            </MDTypography>
-          </MDBox>
-          {(program.output || program.running) && (
-            <ProgramOutput
-              text={program.output}
-              awaitingInput={program.awaitingInput}
-              running={program.running}
-              onAnswer={(text) => program.answer(code, text)}
-            />
-          )}
-          {program.images.length > 0 && <PythonPictures images={program.images} />}
-        </>
-      )}
+      {program.images.length > 0 && <PythonPictures images={program.images} />}
 
       {note && (
         <MDTypography variant="body2" color="text">
@@ -215,14 +163,11 @@ function CodingQuestion({ question, answer, feedback, onAnswerChange, onPasteSig
 CodingQuestion.propTypes = {
   question: PropTypes.shape({
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    coding_mode: PropTypes.string,
-    answer_format: PropTypes.string,
     code: PropTypes.string,
-    code_language: PropTypes.string,
     auto_marked: PropTypes.bool,
     ai_marking: PropTypes.bool,
   }).isRequired,
-  answer: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+  answer: PropTypes.shape({ code: PropTypes.string }),
   feedback: PropTypes.object,
   onAnswerChange: PropTypes.func.isRequired,
   onPasteSignal: PropTypes.func.isRequired,

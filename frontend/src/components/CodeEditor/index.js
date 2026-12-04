@@ -69,6 +69,18 @@ function noPasteExtensions(reportRef) {
   ];
 }
 
+// Code a quiz question shows can be read but not copied out, dragged out or
+// selected with the mouse, so it cannot be pasted into another tool.
+const noCopyExtensions = [
+  EditorView.domEventHandlers({
+    copy: (event) => event.preventDefault() || true,
+    cut: (event) => event.preventDefault() || true,
+    dragstart: (event) => event.preventDefault() || true,
+    contextmenu: (event) => event.preventDefault() || true,
+  }),
+  EditorView.theme({ ".cm-content": { userSelect: "none", WebkitUserSelect: "none" } }),
+];
+
 function CodeEditor({
   value,
   onChange,
@@ -78,6 +90,7 @@ function CodeEditor({
   rows,
   readOnly,
   blockPaste,
+  blockCopy,
   onPasteSignal,
 }) {
   const hostRef = useRef(null);
@@ -104,6 +117,7 @@ function CodeEditor({
           oneDark,
           placeholder ? placeholderText(placeholder) : [],
           blockPaste ? noPasteExtensions(pasteSignalRef) : [],
+          blockCopy ? noCopyExtensions : [],
           EditorView.contentAttributes.of({ "aria-label": label || "Code editor" }),
           EditorView.theme({
             "&": { fontSize: "14px", borderRadius: "8px" },
@@ -175,6 +189,7 @@ CodeEditor.defaultProps = {
   rows: 12,
   readOnly: false,
   blockPaste: false,
+  blockCopy: false,
   onPasteSignal: undefined,
 };
 
@@ -188,6 +203,8 @@ CodeEditor.propTypes = {
   readOnly: PropTypes.bool,
   // Fixed when the editor opens; a quiz answer editor never changes it.
   blockPaste: PropTypes.bool,
+  // Fixed when the editor opens, like blockPaste.
+  blockCopy: PropTypes.bool,
   onPasteSignal: PropTypes.func,
 };
 

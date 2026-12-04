@@ -70,11 +70,15 @@ test("ordering respects sequence while multi-select does not", () => {
   assert.equal(answersMatch(["a", "b"], ["a"], "multi_select"), false);
 });
 
-test("module lesson quizzes grade through the same shared policy", () => {
-  const source = fs.readFileSync(
-    path.join(__dirname, "../src/services/courses.service.js"),
+test("course and Quiz Studio quizzes grade through the same shared policy", () => {
+  const marking = fs.readFileSync(
+    path.join(__dirname, "../src/services/quizMarking.service.js"),
     "utf8",
   );
-  assert.match(source, /require\("\.\/quizAnswerPolicy"\)/);
-  assert.doesNotMatch(source, /function answersMatch/);
+  assert.match(marking, /require\("\.\/quizAnswerPolicy"\)/);
+  for (const file of ["courses.service.js", "quizTests.service.js"]) {
+    const source = fs.readFileSync(path.join(__dirname, "../src/services", file), "utf8");
+    assert.match(source, /require\("\.\/quizMarking\.service"\)/);
+    assert.doesNotMatch(source, /function answersMatch/);
+  }
 });

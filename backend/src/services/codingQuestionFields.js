@@ -1,32 +1,31 @@
-// The fields a "coding" quiz question carries beyond the usual ones. Marking is
-// in quizAnswerPolicy.js; this is only what is stored, shown and passed on.
+// The code a quiz question carries beyond the usual fields. Marking is in
+// quizAnswerPolicy.js; this is only what is stored, shown and passed on.
 const { codingTests, testInputs } = require("./quizAnswerPolicy");
 
-const CODE_LANGUAGES = new Set(["python", "html"]);
+const SNIPPET_LANGUAGES = new Set(["python", "html"]);
 
-// A coding question's own fields. Learners get the inputs each test types at
-// input(), so their browser can run their program with them, but never the
-// expected output.
-function normalizeCodingFields(question = {}, includeAnswer = false) {
-  const write = question.coding_mode === "write";
-  const fields = {
-    coding_mode: write ? "write" : "read",
-    answer_format: write
-      ? ""
-      : ["short", "output"].includes(question.answer_format)
-      ? question.answer_format
-      : "choice",
-    code: String(question.code || ""),
-    code_language:
-      !write && CODE_LANGUAGES.has(question.code_language)
-        ? question.code_language
-        : "python",
+// Code shown with any other question ("what does this code do?"), read only.
+// A question without code gets nothing, so it stays as it was.
+function codeSnippet(question = {}) {
+  const code = String(question.code || "");
+  if (!code.trim()) return {};
+  return {
+    code,
+    code_language: SNIPPET_LANGUAGES.has(question.code_language) ? question.code_language : "python",
   };
-  if (write) {
-    const tests = codingTests(question);
-    fields.test_inputs = tests.map((test) => testInputs(test.input));
-    fields.auto_marked = tests.length > 0;
-  }
+}
+
+// A coding question: the learner writes Python, starting from `code`. Learners
+// get the inputs each test types at input(), so their browser can run their
+// program with them, but never the expected output.
+function normalizeCodingFields(question = {}, includeAnswer = false) {
+  const tests = codingTests(question);
+  const fields = {
+    code: String(question.code || ""),
+    code_language: "python",
+    test_inputs: tests.map((test) => testInputs(test.input)),
+    auto_marked: tests.length > 0,
+  };
   if (includeAnswer) {
     fields.expected_output = String(question.expected_output || "");
     fields.test_cases = Array.isArray(question.test_cases)
@@ -37,6 +36,13 @@ function normalizeCodingFields(question = {}, includeAnswer = false) {
       : [];
   }
   return fields;
+}
+
+// The code fields of any question: a coding question's, or a snippet.
+function questionCodeFields(question = {}, includeAnswer = false) {
+  return question.question_type === "coding"
+    ? normalizeCodingFields(question, includeAnswer)
+    : codeSnippet(question);
 }
 
 const MAX_PASTE_SIGNAL = 1000;
@@ -52,4 +58,4 @@ function pasteSignal(value) {
   return signal.blocked_pastes || signal.large_inserts ? signal : null;
 }
 
-module.exports = { normalizeCodingFields, pasteSignal };
+module.exports = { normalizeCodingFields, pasteSignal, questionCodeFields };

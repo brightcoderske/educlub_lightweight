@@ -849,7 +849,7 @@ CREATE TABLE IF NOT EXISTS quiz_test_questions (
   position INTEGER NOT NULL DEFAULT 1,
   question_type VARCHAR(50) DEFAULT 'single_choice'
     CONSTRAINT quiz_test_questions_question_type_check
-    CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering')),
+    CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering', 'coding')),
   prompt TEXT NOT NULL,
   image_url TEXT,
   options JSONB DEFAULT '[]'::jsonb,
@@ -866,13 +866,18 @@ ALTER TABLE quiz_tests
 ALTER TABLE quiz_test_questions
   ADD COLUMN IF NOT EXISTS image_url TEXT;
 
+-- Settings a question type needs beyond options and answer: a coding
+-- question's code and tests, and whether eduClub AI may mark it.
+ALTER TABLE quiz_test_questions
+  ADD COLUMN IF NOT EXISTS details JSONB DEFAULT '{}'::jsonb;
+
 ALTER TABLE quiz_test_questions
   DROP CONSTRAINT IF EXISTS quiz_test_questions_chk_1;
 ALTER TABLE quiz_test_questions
   DROP CONSTRAINT IF EXISTS quiz_test_questions_question_type_check;
 ALTER TABLE quiz_test_questions
   ADD CONSTRAINT quiz_test_questions_question_type_check
-  CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering'));
+  CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering', 'coding'));
 
 CREATE TABLE IF NOT EXISTS quiz_test_attempts (
   id SERIAL PRIMARY KEY,

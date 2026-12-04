@@ -44,7 +44,8 @@ import DraftStatus from "./DraftStatus";
 import { ProgramOutput, PythonPictures } from "./PythonConsole";
 import CodingQuestion from "./CodingQuestion";
 import { answersWithCodeRuns } from "./codingAnswers";
-import { countPasteSignal } from "lib/noPaste";
+import { blockedPasteProps, countPasteSignal } from "lib/noPaste";
+import CodeSnippet from "components/CodeSnippet";
 import PanelResizer, { useSidebarHidden, useSidebarWidth } from "./PanelResizer";
 import { findActivityNavigation, resolveInitialActivity } from "../learningNavigation";
 
@@ -883,6 +884,11 @@ function ActivityBody({
                   }}
                 />
               )}
+              {question.question_type !== "coding" && question.code && (
+                <MDBox mt={1}>
+                  <CodeSnippet code={question.code} language={question.code_language} />
+                </MDBox>
+              )}
               {question.question_type === "coding" && (
                 <CodingQuestion
                   question={question}
@@ -963,9 +969,7 @@ function ActivityBody({
                     ))}
                   </MDBox>
                 )}
-                {!["matching", "ordering"].includes(question.question_type) &&
-                  // A coding question shows choices only when it is answered by choosing.
-                  !(question.question_type === "coding" && question.answer_format !== "choice") &&
+                {!["matching", "ordering", "coding"].includes(question.question_type) &&
                   (question.options || []).map((option) => (
                     <MDBox
                       key={option}
@@ -1026,6 +1030,12 @@ function ActivityBody({
                     fullWidth
                     value={answers[question.id] || ""}
                     onChange={(event) => onAnswerChange(question.id, event.target.value)}
+                    // An answer about code shown with the question is typed, not pasted.
+                    inputProps={
+                      question.code
+                        ? blockedPasteProps((kind) => onPasteSignal(question.id, kind))
+                        : undefined
+                    }
                   />
                 )}
               </MDBox>

@@ -5,17 +5,11 @@ const {
   markCodingQuestion,
   outputsMatch,
 } = require("../src/services/quizAnswerPolicy");
-const { normalizeCodingFields, pasteSignal } = require("../src/services/codingQuestionFields");
-
-const readChoice = {
-  question_type: "coding",
-  coding_mode: "read",
-  answer_format: "choice",
-  code: "for i in range(3):\n    print(i)",
-  options: ["Prints 0 1 2", "Prints 1 2 3"],
-  correct_answer: "Prints 0 1 2",
-  points: 2,
-};
+const {
+  normalizeCodingFields,
+  pasteSignal,
+  questionCodeFields,
+} = require("../src/services/codingQuestionFields");
 
 test("output answers ignore line endings and trailing spaces, nothing else", () => {
   assert.equal(outputsMatch("0\n1\n2", "0\r\n1  \n2\n\n"), true);
@@ -25,23 +19,26 @@ test("output answers ignore line endings and trailing spaces, nothing else", () 
   assert.equal(outputsMatch("   ", "   "), false);
 });
 
-test("'what does this code do' is marked by choice, short answer or output", () => {
-  assert.deepEqual(markCodingQuestion(readChoice, "Prints 0 1 2"), { correct: true, points: 2 });
-  assert.deepEqual(markCodingQuestion(readChoice, "Prints 1 2 3"), { correct: false, points: 0 });
-  assert.equal(markCodingQuestion(readChoice, undefined).correct, false);
-
-  const short = { ...readChoice, answer_format: "short", correct_answer: ["loop", "a loop"] };
-  assert.equal(markCodingQuestion(short, " A Loop ").correct, true);
-
-  const output = { ...readChoice, answer_format: "output", correct_answer: "0\n1\n2" };
-  assert.equal(markCodingQuestion(output, "0\n1\n2\n").correct, true);
-  assert.equal(markCodingQuestion(output, "0 1 2").correct, false);
-  assert.equal(markCodingQuestion(output, { stdout: "0\n1\n2" }).correct, false);
+test("any question may show code; one without code gets no code fields", () => {
+  const snippet = questionCodeFields({
+    question_type: "multiple_choice",
+    code: "for i in range(3):\n    print(i)",
+    code_language: "ruby",
+  });
+  assert.deepEqual(snippet, { code: "for i in range(3):\n    print(i)", code_language: "python" });
+  assert.equal(
+    questionCodeFields({ question_type: "short_answer", code: "<p>Hi</p>", code_language: "html" })
+      .code_language,
+    "html",
+  );
+  assert.deepEqual(questionCodeFields({ question_type: "multiple_choice", code: "  " }), {});
+  assert.deepEqual(questionCodeFields({ question_type: "true_false" }), {});
+  // The snippet changes nothing about how the question is marked.
+  assert.equal(answersMatch("Prints 0 1 2", "Prints 0 1 2", "multiple_choice"), true);
 });
 
 const writeQuestion = {
   question_type: "coding",
-  coding_mode: "write",
   code: "# Write your program here\n",
   points: 3,
   test_cases: [
@@ -100,7 +97,7 @@ test("learners get the test inputs but never the expected output", () => {
   const learner = normalizeCodingFields(writeQuestion, false);
   assert.deepEqual(learner.test_inputs, [["Ann"], ["Bo"]]);
   assert.equal(learner.auto_marked, true);
-  assert.equal(learner.coding_mode, "write");
+  assert.equal(learner.code_language, "python");
   assert.equal("expected_output" in learner, false);
   assert.equal("test_cases" in learner, false);
   assert.doesNotMatch(JSON.stringify(learner), /Hello Ann/);
@@ -109,21 +106,10 @@ test("learners get the test inputs but never the expected output", () => {
   assert.equal(staff.test_cases.length, 3);
 
   const multiLine = normalizeCodingFields(
-    { coding_mode: "write", test_cases: [{ input: "3\r\n4\n", expected_output: "7" }] },
+    { test_cases: [{ input: "3\r\n4\n", expected_output: "7" }] },
     false,
   );
   assert.deepEqual(multiLine.test_inputs, [["3", "4"]]);
-});
-
-test("read questions keep a safe language and answer format", () => {
-  const fields = normalizeCodingFields(
-    { coding_mode: "read", answer_format: "bogus", code_language: "ruby" },
-    false,
-  );
-  assert.equal(fields.answer_format, "choice");
-  assert.equal(fields.code_language, "python");
-  assert.equal(normalizeCodingFields({ code_language: "html" }).code_language, "html");
-  assert.equal("test_inputs" in fields, false);
 });
 
 test("paste signals are small whole numbers or nothing", () => {

@@ -20,6 +20,11 @@ import { useAppPalette } from "lib/appTheme";
 import MDProgress from "components/MDProgress";
 import { apiClient } from "lib/api";
 import { useAuth } from "context/AuthContext";
+import CodeSnippet from "components/CodeSnippet";
+import { blockedPasteProps, countPasteSignal } from "lib/noPaste";
+import CodingQuestion from "layouts/learner/module-learn/CodingQuestion";
+import { answersWithCodeRuns } from "layouts/learner/module-learn/codingAnswers";
+import { AnswerSignals, CodingAnswerReview } from "layouts/course-builder/CodingQuestionAuthoring";
 import { normalizeAcceptableAnswers } from "./quizAnswerUtils";
 import {
   canAuthorAssessments as viewerCanAuthor,
@@ -110,6 +115,8 @@ function WeeklyLearning() {
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [quizAnswers, setQuizAnswers] = useState({});
   const [quizMatchingChoices, setQuizMatchingChoices] = useState({});
+  // Refused pastes and large inserts in answers about code, per question, for the teacher.
+  const [quizPasteSignals, setQuizPasteSignals] = useState({});
   const [quizResult, setQuizResult] = useState(null);
   const [previewImage, setPreviewImage] = useState("");
   const [quizRemaining, setQuizRemaining] = useState(0);
@@ -766,6 +773,8 @@ function WeeklyLearning() {
                 ? question.options
                 : question.question_type === "matching"
                 ? [{ left: "", right: "" }]
+                : question.question_type === "coding"
+                ? []
                 : ["", "", "", ""],
             }))
           : defaultQuestions(),
@@ -920,6 +929,7 @@ function WeeklyLearning() {
       setActiveQuiz(quiz);
       setQuizStep(0);
       setQuizMissing([]);
+      setQuizPasteSignals({});
       setQuizRemaining(Number(quiz.duration_seconds || 600));
       quizStartedAtRef.current = Date.now();
       setQuizAnswers(
@@ -956,6 +966,7 @@ function WeeklyLearning() {
       if (question.question_type === "ordering") {
         return !Array.isArray(answer) || answer.length !== (question.options || []).length;
       }
+      if (question.question_type === "coding") return !String(answer?.code ?? "").trim();
       return String(answer ?? "").trim() === "";
     });
 
@@ -977,9 +988,13 @@ function WeeklyLearning() {
       const elapsed = quizStartedAtRef.current
         ? Math.max(1, Math.round((Date.now() - quizStartedAtRef.current) / 1000))
         : null;
+      // Coding answers are run against the author's tests in this browser first.
+      const answers = await answersWithCodeRuns(activeQuiz.questions, quizAnswers);
       const response = await apiClient.post(`/quiz-tests/tests/${activeQuiz.id}/attempts`, {
-        answers: quizAnswers,
+        answers,
         duration_seconds: elapsed,
+        // Only quizzes with code carry this; others send what they always did.
+        ...(Object.keys(quizPasteSignals).length ? { paste_signals: quizPasteSignals } : {}),
       });
       setQuizResult(response);
       setMessage("Quiz submitted. Your score has been recorded.");
@@ -992,6 +1007,9 @@ function WeeklyLearning() {
   };
 
   quizSubmitRef.current = submitQuizTest;
+
+  const reportQuizPaste = (questionId, kind) =>
+    setQuizPasteSignals((current) => countPasteSignal(current, questionId, kind));
 
   useEffect(() => {
     if (!activeQuiz || quizResult || !quizStartedAtRef.current || quizRemaining <= 0) {
@@ -1679,12 +1697,22 @@ function WeeklyLearning() {
                             <MDTypography variant="caption" fontWeight="bold">
                               {questionIndex + 1}. {question.prompt}
                             </MDTypography>
-                            <MDTypography variant="caption" display="block" color="text">
-                              Learner answer: {formatReviewAnswer(answer)}
-                            </MDTypography>
-                            <MDTypography variant="caption" display="block" color="text">
-                              Accepted answer: {formatReviewAnswer(question.correct_answer)}
-                            </MDTypography>
+                            {question.question_type === "coding" ? (
+                              <CodingAnswerReview
+                                answer={answer}
+                                feedback={attempt.feedback?.[question.id]}
+                              />
+                            ) : (
+                              <>
+                                <MDTypography variant="caption" display="block" color="text">
+                                  Learner answer: {formatReviewAnswer(answer)}
+                                </MDTypography>
+                                <MDTypography variant="caption" display="block" color="text">
+                                  Accepted answer: {formatReviewAnswer(question.correct_answer)}
+                                </MDTypography>
+                                <AnswerSignals feedback={attempt.feedback?.[question.id]} />
+                              </>
+                            )}
                             <MDBox
                               display="flex"
                               alignItems="center"
@@ -1873,6 +1901,11 @@ function WeeklyLearning() {
                   <MDTypography variant="body2" color="text">
                     {quizResult.earned_points}/{quizResult.total_points} marks recorded.
                   </MDTypography>
+                  {quizResult.needs_review && (
+                    <MDTypography variant="body2" color="text" mt={0.5}>
+                      Some answers are waiting for your teacher to mark them.
+                    </MDTypography>
+                  )}
                 </MDBox>
               ) : (
                 <>
@@ -1978,7 +2011,21 @@ function WeeklyLearning() {
                               }}
                             />
                           )}
-                          {question.question_type === "short_answer" ? (
+                          {question.question_type !== "coding" && question.code && (
+                            <MDBox mt={1}>
+                              <CodeSnippet code={question.code} language={question.code_language} />
+                            </MDBox>
+                          )}
+                          {question.question_type === "coding" ? (
+                            <CodingQuestion
+                              question={question}
+                              answer={quizAnswers[question.id]}
+                              onAnswerChange={(questionId, value) =>
+                                setQuizAnswers((current) => ({ ...current, [questionId]: value }))
+                              }
+                              onPasteSignal={reportQuizPaste}
+                            />
+                          ) : question.question_type === "short_answer" ? (
                             <MDInput
                               fullWidth
                               label="Answer"
@@ -1988,6 +2035,12 @@ function WeeklyLearning() {
                                   ...quizAnswers,
                                   [question.id]: event.target.value,
                                 })
+                              }
+                              // An answer about code shown with the question is typed, not pasted.
+                              inputProps={
+                                question.code
+                                  ? blockedPasteProps((kind) => reportQuizPaste(question.id, kind))
+                                  : undefined
                               }
                               sx={{ mt: 1 }}
                             />

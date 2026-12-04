@@ -4,13 +4,13 @@ import { runPythonInBrowser } from "lib/pythonRunnerClient";
 // same each time it is marked.
 const TEST_SEED = 0;
 
-/** The code a learner's answer to a "write code" question holds: their own, or the starter. */
+/** The code a learner's answer to a coding question holds: their own, or the starter. */
 export function writtenCode(question, answer) {
   return typeof answer?.code === "string" ? answer.code : String(question.code || "");
 }
 
 /**
- * The quiz answers to send, with each "write code" answer run in the learner's
+ * The quiz answers to send, with each coding answer run in the learner's
  * browser once per test the author set (its answers typed at input()). The
  * server compares what each run printed with the expected output, which never
  * reaches the browser. Throws if Python cannot run, so the quiz is not sent with
@@ -19,7 +19,7 @@ export function writtenCode(question, answer) {
 export async function answersWithCodeRuns(questions = [], answers = {}, run = runPythonInBrowser) {
   const prepared = { ...answers };
   for (const question of questions) {
-    if (question.question_type === "coding" && question.coding_mode === "write") {
+    if (question.question_type === "coding") {
       const code = writtenCode(question, answers[question.id]);
       const tests = Array.isArray(question.test_inputs) ? question.test_inputs : [];
       const runs = [];

@@ -2,7 +2,8 @@ const { assessmentScheduleJoins, assessmentScheduleColumns } = require("./assess
 const { query } = require("../config");
 const { competitionForAssessment } = require("./competitions.service");
 const { normalizeQuestionMarks } = require("./quizAttemptMarks");
-const { answersMatch } = require("./quizAnswerPolicy");
+const { questionCodeFields } = require("./codingQuestionFields");
+const { markQuizAnswers, withStaffNotes } = require("./quizMarking.service");
 const {
   resolveAssessmentSchoolId,
   resolveAssessmentType,
@@ -203,6 +204,35 @@ async function listTests(user, filters = {}) {
   return rows;
 }
 
+const AI_MARKABLE_TYPES = new Set(["short_answer", "coding"]);
+
+// What a question keeps in its details column: its code (a coding question's
+// starter code and tests, or code shown with any other question) and whether
+// eduClub AI may mark it. A question with none of these keeps nothing.
+function storedDetails(question = {}) {
+  const details = {};
+  if (question.ai_marking === true && AI_MARKABLE_TYPES.has(question.question_type)) {
+    details.ai_marking = true;
+  }
+  // test_inputs and auto_marked come from the tests each time it is read.
+  const { test_inputs: _inputs, auto_marked: _auto, ...code } = questionCodeFields(question, true);
+  return { ...details, ...code };
+}
+
+// A stored question as the rest of the app sees it, with its details spread
+// out. Without the answer, a learner gets the code and test inputs but never
+// the expected outputs.
+function withQuestionDetails(row, includeAnswer) {
+  const { details, ...question } = row;
+  const stored = details && typeof details === "object" && !Array.isArray(details) ? details : {};
+  if (stored.ai_marking === true) question.ai_marking = true;
+  Object.assign(
+    question,
+    questionCodeFields({ ...stored, question_type: question.question_type }, includeAnswer),
+  );
+  return question;
+}
+
 async function saveQuestions(testId, questions = []) {
   await query(
     "DELETE FROM quiz_test_questions WHERE quiz_test_id = $1::integer",
@@ -211,11 +241,12 @@ async function saveQuestions(testId, questions = []) {
   for (const [index, question] of questions.entries()) {
     await query(
       `INSERT INTO quiz_test_questions (
-         quiz_test_id, position, question_type, prompt, image_url, options, correct_answer, points
+         quiz_test_id, position, question_type, prompt, image_url, options, correct_answer, points,
+         details
        )
        VALUES (
          $1::integer, $2::integer, $3::varchar, $4::text, $5::text,
-         $6::jsonb, $7::jsonb, $8::numeric
+         $6::jsonb, $7::jsonb, $8::numeric, $9::jsonb
        )`,
       [
         testId,
@@ -226,6 +257,7 @@ async function saveQuestions(testId, questions = []) {
         JSON.stringify(normalizeList(question.options)),
         JSON.stringify(question.correct_answer ?? ""),
         Number(question.points ?? 1),
+        JSON.stringify(storedDetails(question)),
       ],
     );
   }
@@ -251,7 +283,7 @@ async function getTest(testId, user, filters = {}) {
     ...base,
     ...computeAvailability(base),
     questions: questions.rows.map((question) => ({
-      ...question,
+      ...withQuestionDetails(question, includeAnswers),
       options: Array.isArray(question.options) ? question.options : [],
       correct_answer: includeAnswers ? question.correct_answer : undefined,
       points: Number(question.points || 0),
@@ -439,23 +471,19 @@ async function submitAttempt(user, testId, data = {}) {
     [testId],
   );
   const answers = data.answers || {};
-  let earned = 0;
-  let total = 0;
+  const questions = fullQuestions.rows.map((question) => withQuestionDetails(question, true));
+  const total = questions.reduce((sum, question) => sum + Number(question.points || 0), 0);
+  const { marks, staffNotes, needsReview, earned } = await markQuizAnswers(
+    questions,
+    answers,
+    data.paste_signals,
+    { user },
+  );
   const feedback = {};
-  fullQuestions.rows.forEach((question) => {
-    const points = Number(question.points || 0);
-    total += points;
-    const answer = answers[question.id] ?? answers[question.position];
-    const correct = answersMatch(
-      question.correct_answer,
-      answer,
-      question.question_type,
-    );
-    if (correct) earned += points;
+  questions.forEach((question) => {
     feedback[question.id] = {
-      correct,
-      points: correct ? points : 0,
-      max_points: points,
+      ...marks[question.id],
+      max_points: Number(question.points || 0),
     };
   });
   const score = total ? Math.round((earned / total) * 100) : 0;
@@ -478,7 +506,7 @@ async function submitAttempt(user, testId, data = {}) {
       score,
       earned,
       total,
-      JSON.stringify(feedback),
+      JSON.stringify(withStaffNotes(feedback, staffNotes)),
       data.duration_seconds || "",
     ],
   );
@@ -529,6 +557,7 @@ async function submitAttempt(user, testId, data = {}) {
     earned_points: earned,
     total_points: total,
     feedback,
+    needs_review: needsReview,
   };
 }
 
@@ -602,7 +631,8 @@ async function getAttemptReview(user, testId, filters = {}) {
   if (!test) return null;
 
   const questions = await query(
-    `SELECT id, position, question_type, prompt, image_url, options, correct_answer, points
+    `SELECT id, position, question_type, prompt, image_url, options, correct_answer, points,
+            details
      FROM quiz_test_questions
      WHERE quiz_test_id = $1::integer
      ORDER BY position`,
@@ -633,7 +663,7 @@ async function getAttemptReview(user, testId, filters = {}) {
     test: {
       ...test,
       questions: questions.rows.map((question) => ({
-        ...question,
+        ...withQuestionDetails(question, true),
         points: Number(question.points || 0),
       })),
     },
@@ -681,6 +711,14 @@ async function updateAttemptMarks(user, attemptId, data = {}, filters = {}) {
     [existing.quiz_test_id],
   );
   const marks = normalizeQuestionMarks(questions.rows, data.question_marks || {});
+  // The teacher's mark replaces the automatic one; what the learner's code
+  // passed and any paste attempts stay on the review page.
+  Object.keys(marks.feedback).forEach((questionId) => {
+    const before = existing.feedback?.[questionId] || {};
+    ["tests_passed", "tests_total", "paste_signals"].forEach((key) => {
+      if (before[key] !== undefined) marks.feedback[questionId][key] = before[key];
+    });
+  });
   const updated = await query(
     `UPDATE quiz_test_attempts
      SET earned_points = $2::numeric,
@@ -757,4 +795,6 @@ module.exports = {
   getReport,
   getAttemptReview,
   updateAttemptMarks,
+  storedDetails,
+  withQuestionDetails,
 };

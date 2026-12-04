@@ -138,37 +138,26 @@ function roundMark(value) {
  */
 function markCodingQuestion(question = {}, answer) {
   const maxPoints = Number(question.points || 0);
-  if (question.coding_mode === "write") {
-    const tests = codingTests(question);
-    if (!tests.length) return { correct: null, points: 0, needs_review: true };
-    const code = typeof answer?.code === "string" ? answer.code : "";
-    const starter = String(question.code || "").trim();
-    const runs = Array.isArray(answer?.runs) ? answer.runs : [];
-    const changed = code.trim() !== "" && code.trim() !== starter;
-    const passed = changed
-      ? tests.filter((test, index) => {
-          const run = runs[index];
-          return (
-            run && !run.error && !run.awaiting_input && outputsMatch(test.expected_output, run.stdout)
-          );
-        }).length
-      : 0;
-    return {
-      correct: passed === tests.length,
-      points: roundMark((maxPoints * passed) / tests.length),
-      tests_passed: passed,
-      tests_total: tests.length,
-    };
-  }
-
-  let correct;
-  if (question.answer_format === "output") {
-    correct = typeof answer === "string" && outputsMatch(question.correct_answer, answer);
-  } else {
-    const type = question.answer_format === "short" ? "short_answer" : "multiple_choice";
-    correct = answersMatch(question.correct_answer, answer, type);
-  }
-  return { correct, points: correct ? maxPoints : 0 };
+  const tests = codingTests(question);
+  if (!tests.length) return { correct: null, points: 0, needs_review: true };
+  const code = typeof answer?.code === "string" ? answer.code : "";
+  const starter = String(question.code || "").trim();
+  const runs = Array.isArray(answer?.runs) ? answer.runs : [];
+  const changed = code.trim() !== "" && code.trim() !== starter;
+  const passed = changed
+    ? tests.filter((test, index) => {
+        const run = runs[index];
+        return (
+          run && !run.error && !run.awaiting_input && outputsMatch(test.expected_output, run.stdout)
+        );
+      }).length
+    : 0;
+  return {
+    correct: passed === tests.length,
+    points: roundMark((maxPoints * passed) / tests.length),
+    tests_passed: passed,
+    tests_total: tests.length,
+  };
 }
 
 module.exports = {

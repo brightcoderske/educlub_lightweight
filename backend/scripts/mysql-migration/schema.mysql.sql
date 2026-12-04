@@ -967,7 +967,7 @@ CREATE TABLE IF NOT EXISTS quiz_test_questions (
   quiz_test_id INT,
   position INT NOT NULL DEFAULT 1,
   question_type VARCHAR(50) DEFAULT 'single_choice',
-  CONSTRAINT quiz_test_questions_question_type_check CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering')),
+  CONSTRAINT quiz_test_questions_question_type_check CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering', 'coding')),
   prompt TEXT NOT NULL,
   image_url TEXT,
   options JSON DEFAULT ('[]'),
@@ -986,6 +986,9 @@ ALTER TABLE quiz_test_questions
   ADD COLUMN image_url TEXT;
 
 ALTER TABLE quiz_test_questions
+  ADD COLUMN details JSON DEFAULT ('{}');
+
+ALTER TABLE quiz_test_questions
   DROP CONSTRAINT quiz_test_questions_chk_1;
 
 ALTER TABLE quiz_test_questions
@@ -993,7 +996,7 @@ ALTER TABLE quiz_test_questions
 
 ALTER TABLE quiz_test_questions
   ADD CONSTRAINT quiz_test_questions_question_type_check
-  CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering'));
+  CHECK (question_type IN ('single_choice', 'multiple_choice', 'true_false', 'short_answer', 'matching', 'ordering', 'coding'));
 
 CREATE TABLE IF NOT EXISTS quiz_test_attempts (
   id INT AUTO_INCREMENT PRIMARY KEY,

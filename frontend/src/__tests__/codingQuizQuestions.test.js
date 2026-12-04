@@ -2,10 +2,11 @@ import { act } from "react-dom/test-utils";
 import { EditorView } from "@codemirror/view";
 
 import CodeEditor from "components/CodeEditor";
-import { blockedPasteProps, countPasteSignal, isLargeInsert } from "lib/noPaste";
+import CodeSnippet from "components/CodeSnippet";
+import { blockedPasteProps, countPasteSignal } from "lib/noPaste";
 import CodingQuestion from "layouts/learner/module-learn/CodingQuestion";
 import { answersWithCodeRuns } from "layouts/learner/module-learn/codingAnswers";
-import { codingQuestionForm } from "layouts/course-builder/CodingQuestionAuthoring";
+import { questionCodeForm } from "layouts/course-builder/CodingQuestionAuthoring";
 import { renderInApp } from "../testRender";
 
 // jsdom does not lay text out; CodeMirror measures it after drawing.
@@ -44,8 +45,6 @@ test("paste and drop are refused quietly and counted", () => {
   expect(typing.preventDefault).not.toHaveBeenCalled();
   expect(report).toHaveBeenCalledTimes(3);
   expect(report).toHaveBeenCalledWith("blocked_pastes");
-  expect(isLargeInsert("print(", "print(")).toBe(false);
-  expect(isLargeInsert("", "x".repeat(40))).toBe(true);
   expect(countPasteSignal(countPasteSignal({}, "q1", "blocked_pastes"), "q1", "blocked_pastes")).toEqual(
     { q1: { blocked_pastes: 2 } }
   );
@@ -96,34 +95,40 @@ test("an ordinary editor still takes pasted text", async () => {
   await unmount();
 });
 
-test("'what does this code do' shows the code and a typed answer box that refuses paste", async () => {
+test("code shown with a question is read only and cannot be copied", async () => {
+  const { container, unmount } = await renderInApp(
+    <CodeSnippet code={"for i in range(2):\n    print(i)"} language="python" />
+  );
+  const code = await waitFor(() => container.querySelector(".cm-content"));
+  expect(code.textContent).toContain("print(i)");
+  expect(EditorView.findFromDOM(code).state.readOnly).toBe(true);
+  for (const type of ["copy", "cut", "dragstart", "contextmenu"]) {
+    const event = pasteEvent(type);
+    code.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  }
+  expect(container.querySelector('[role="alert"], [role="dialog"]')).toBeNull();
+  await unmount();
+});
+
+test("a coding question gives the learner an editor that refuses paste", async () => {
   const onAnswerChange = jest.fn();
   const onPasteSignal = jest.fn();
   const { container, unmount } = await renderInApp(
     <CodingQuestion
-      question={{
-        id: "q1",
-        question_type: "coding",
-        coding_mode: "read",
-        answer_format: "output",
-        code: "for i in range(2):\n    print(i)",
-      }}
-      answer=""
+      question={{ id: "q1", question_type: "coding", code: "# start", auto_marked: true }}
       onAnswerChange={onAnswerChange}
       onPasteSignal={onPasteSignal}
     />
   );
-  expect(container.textContent).toContain("What does this code do?");
-  const code = await waitFor(() => container.querySelector(".cm-content"));
-  expect(code.textContent).toContain("print(i)");
-  expect(EditorView.findFromDOM(code).state.readOnly).toBe(true);
-
-  const box = container.querySelector("textarea");
+  const editor = await waitFor(() => container.querySelector(".cm-content"));
+  expect(editor.textContent).toContain("# start");
+  expect(EditorView.findFromDOM(editor).state.readOnly).toBe(false);
+  expect(container.textContent).toContain("Run Python");
   const paste = pasteEvent();
-  act(() => box.dispatchEvent(paste));
+  editor.dispatchEvent(paste);
   expect(paste.defaultPrevented).toBe(true);
   expect(onPasteSignal).toHaveBeenCalledWith("q1", "blocked_pastes");
-  expect(container.querySelector('[role="alert"], [role="dialog"]')).toBeNull();
   await unmount();
 });
 
@@ -133,11 +138,10 @@ test("'write code' answers are run once per test before the quiz is sent", async
     {
       id: "w",
       question_type: "coding",
-      coding_mode: "write",
       code: "# start",
       test_inputs: [["Ann"], ["Bo"]],
     },
-    { id: "r", question_type: "coding", coding_mode: "write", code: "", test_inputs: [] },
+    { id: "r", question_type: "coding", code: "", test_inputs: [] },
   ];
   const run = jest.fn(async (code, { inputs }) =>
     inputs[0] === "Ann"
@@ -171,20 +175,20 @@ test("'write code' answers are run once per test before the quiz is sent", async
   await expect(answersWithCodeRuns([questions[1]], {}, stopped)).rejects.toThrow(/Submit again/);
 });
 
-test("the builder keeps coding fields only on coding questions", () => {
-  expect(codingQuestionForm({ question_type: "short_answer", code: "x" })).toEqual({});
-  expect(
-    codingQuestionForm({ question_type: "coding", coding_mode: "write", test_cases: [{ input: "1" }] })
-  ).toEqual({
-    coding_mode: "write",
-    answer_format: "",
+test("the builder keeps code only on questions that have it", () => {
+  expect(questionCodeForm({ question_type: "short_answer" })).toEqual({});
+  expect(questionCodeForm({ question_type: "multiple_choice", code: "  " })).toEqual({});
+  expect(questionCodeForm({ question_type: "multiple_choice", code: "print(1)" })).toEqual({
+    code: "print(1)",
     code_language: "python",
+  });
+  expect(questionCodeForm({ question_type: "true_false", code: "<b>", code_language: "html" })).toEqual(
+    { code: "<b>", code_language: "html" }
+  );
+  expect(questionCodeForm({ question_type: "coding", test_cases: [{ input: "1" }] })).toEqual({
     code: "",
+    code_language: "python",
     expected_output: "",
     test_cases: [{ input: "1" }],
-  });
-  expect(codingQuestionForm({ question_type: "coding" })).toMatchObject({
-    coding_mode: "read",
-    answer_format: "choice",
   });
 });
