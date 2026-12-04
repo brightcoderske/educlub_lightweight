@@ -1,0 +1,1 @@
+var e=new Set([`insertFromPaste`,`insertFromDrop`,`insertFromYank`]);function t(t){let n=e=>{e.preventDefault(),t?.(`blocked_pastes`)};return{onPaste:n,onDrop:n,onBeforeInput:t=>{e.has(t.nativeEvent?.inputType)&&n(t)}}}function n(e,t,n){let r=e[t]||{};return{...e,[t]:{...r,[n]:(r[n]||0)+1}}}export{n,t};

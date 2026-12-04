@@ -1,0 +1,1 @@
+import{Nt as e,Ot as t,jt as n,tt as r}from"./MDTypography-Ie5fCSBB.js";t(),r();function i(t){return e(`MuiListItemIcon`,t)}var a=n(`MuiListItemIcon`,[`root`,`alignItemsFlexStart`]);t(),r();function o(t){return e(`MuiListItemText`,t)}var s=n(`MuiListItemText`,[`root`,`multiline`,`dense`,`inset`,`primary`,`secondary`]);export{a as i,s as n,i as r,o as t};
