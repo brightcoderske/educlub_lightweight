@@ -11,8 +11,10 @@ import { useAppPalette } from "lib/appTheme";
 import {
   ACCENT_GRADIENT,
   AuthBackdrop,
-  BrandMark,
-} from "layouts/authentication/components/AuthPage";
+  BrandWordmark,
+  PRIMARY_BUTTON_SX,
+  SECONDARY_BUTTON_SX,
+} from "components/Brand";
 
 /** One part of the agreement: a titled card holding a list or paragraphs. */
 function AgreementSection({ icon, tint, title, children }) {
@@ -144,27 +146,9 @@ function PrivacyConsent() {
     );
   };
 
-  const primaryButtonSx = {
-    background: `${ACCENT_GRADIENT} !important`,
-    color: "#ffffff !important",
-    borderRadius: "14px",
-    textTransform: "none",
-    fontSize: "0.95rem",
-    px: 3,
-    py: 1.25,
-    boxShadow: "0 10px 22px rgba(91, 58, 214, 0.3)",
-    "&.Mui-disabled": { opacity: 0.55 },
-  };
+  const primaryButtonSx = { ...PRIMARY_BUTTON_SX, px: 3 };
 
-  const secondaryButtonSx = {
-    borderRadius: "14px",
-    textTransform: "none",
-    fontSize: "0.95rem",
-    px: 3,
-    py: 1.25,
-    color: `${palette.textMuted} !important`,
-    borderColor: `${palette.border} !important`,
-  };
+  const secondaryButtonSx = { ...SECONDARY_BUTTON_SX, px: 3 };
 
   const errorText = error && (
     <MDTypography component="p" role="alert" variant="button" sx={{ color: "#d1344b", mt: 1.5 }}>
@@ -322,7 +306,7 @@ function PrivacyConsent() {
         flexDirection="column"
         gap={2}
       >
-        <BrandMark size={44} color={palette.text} />
+        <BrandWordmark size={48} light={palette.dark} />
         <MDBox
           sx={{
             backgroundColor: palette.surface,

@@ -5,7 +5,7 @@ import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import MDInput from "components/MDInput";
 
-function PasswordField({ label, value, onChange, ...rest }) {
+function PasswordField({ label, value, onChange, startAdornment, ...rest }) {
   const [visible, setVisible] = useState(false);
 
   return (
@@ -16,6 +16,7 @@ function PasswordField({ label, value, onChange, ...rest }) {
       value={value}
       onChange={onChange}
       InputProps={{
+        startAdornment,
         endAdornment: (
           <InputAdornment position="end">
             <IconButton
@@ -36,6 +37,8 @@ PasswordField.propTypes = {
   label: PropTypes.string.isRequired,
   value: PropTypes.string.isRequired,
   onChange: PropTypes.func.isRequired,
+  // An optional icon before the text, as the sign-in and register forms use.
+  startAdornment: PropTypes.node,
 };
 
 export default PasswordField;

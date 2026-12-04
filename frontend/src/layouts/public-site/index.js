@@ -1,32 +1,54 @@
+import { useState } from "react";
 import PropTypes from "prop-types";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import Card from "@mui/material/Card";
-import Chip from "@mui/material/Chip";
+import Drawer from "@mui/material/Drawer";
 import Grid from "@mui/material/Grid";
 import Icon from "@mui/material/Icon";
+import IconButton from "@mui/material/IconButton";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 
 import MDBox from "components/MDBox";
 import MDButton from "components/MDButton";
 import MDTypography from "components/MDTypography";
-import HeroShowcase from "layouts/landing/HeroShowcase";
 import HomeSections, { HomeClosing } from "./HomeSections";
-import eduClubLogo from "assets/images/brand/educlub-logo.png";
+import {
+  AMBER_BUTTON_SX,
+  BRAND,
+  BrandWave,
+  BrandWordmark,
+  LearnersPhoto,
+  ON_DARK_OUTLINE_SX,
+  PRIMARY_BUTTON_SX,
+  SECONDARY_BUTTON_SX,
+} from "components/Brand";
 import { getPublicPage, PUBLIC_NAV, PUBLIC_PAGES, SITE_CONTACT } from "./publicPages";
 import usePublicSeo from "./usePublicSeo";
 
-function ActionButton({ action, color = "info", variant = "gradient", size = "medium" }) {
+// The header row's height, so it never jumps as the page loads.
+const HEADER_HEIGHT = 72;
+
+const ACTION_SX = {
+  primary: PRIMARY_BUTTON_SX,
+  secondary: SECONDARY_BUTTON_SX,
+  amber: AMBER_BUTTON_SX,
+  light: ON_DARK_OUTLINE_SX,
+};
+
+function ActionButton({ action, kind = "primary" }) {
   const navigate = useNavigate();
   const external = /^(https?:|mailto:|tel:)/.test(action.path);
+  const newTab = action.path.startsWith("https://wa.me");
   return (
     <MDButton
       component={external ? "a" : "button"}
       href={external ? action.path : undefined}
-      target={action.path.startsWith("https://wa.me") ? "_blank" : undefined}
-      rel={action.path.startsWith("https://wa.me") ? "noopener noreferrer" : undefined}
-      variant={variant}
-      color={color}
-      size={size}
+      target={newTab ? "_blank" : undefined}
+      rel={newTab ? "noopener noreferrer" : undefined}
+      variant={kind === "primary" || kind === "amber" ? "contained" : "outlined"}
       onClick={external ? undefined : () => navigate(action.path)}
+      sx={{ ...ACTION_SX[kind], px: 3 }}
     >
       {action.label}
     </MDButton>
@@ -38,14 +60,206 @@ ActionButton.propTypes = {
     label: PropTypes.string.isRequired,
     path: PropTypes.string.isRequired,
   }).isRequired,
-  color: PropTypes.string,
-  variant: PropTypes.string,
-  size: PropTypes.string,
+  kind: PropTypes.oneOf(Object.keys(ACTION_SX)),
 };
 
-function PublicHeader() {
+const navButtonSx = (active) => ({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 0.75,
+  border: 0,
+  borderRadius: "10px",
+  px: 1.25,
+  py: 1,
+  font: "inherit",
+  fontSize: "0.9rem",
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+  cursor: "pointer",
+  textDecoration: "none",
+  color: active ? BRAND.blue : BRAND.navy,
+  backgroundColor: active ? "#eaf0ff" : "transparent",
+  "&:hover, &:focus-visible": { backgroundColor: "#eef3ff", color: BRAND.blue },
+  "& .material-icons-round, & .MuiIcon-root": { fontSize: "1.2rem !important" },
+});
+
+// In the phone menu each entry takes its own full-width row.
+const drawerItemSx = (active) => ({ ...navButtonSx(active), display: "flex", width: "100%" });
+
+const isActive = (item, pathname) =>
+  item.children ? item.children.some((child) => child.path === pathname) : item.path === pathname;
+
+/** A top-level header entry: a link, or a button that opens its group as a menu. */
+function NavEntry({ item, pathname }) {
+  const [anchor, setAnchor] = useState(null);
+  const active = isActive(item, pathname);
+
+  if (!item.children) {
+    return (
+      <MDBox
+        component={RouterLink}
+        to={item.path}
+        aria-current={active ? "page" : undefined}
+        sx={navButtonSx(active)}
+      >
+        <Icon>{item.icon}</Icon>
+        {item.label}
+      </MDBox>
+    );
+  }
+
+  const menuId = `nav-menu-${item.label.toLowerCase()}`;
+  const wide = item.children.length > 6;
+  return (
+    <>
+      <MDBox
+        component="button"
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={anchor ? "true" : undefined}
+        aria-controls={anchor ? menuId : undefined}
+        onClick={(e) => setAnchor(e.currentTarget)}
+        sx={navButtonSx(active || Boolean(anchor))}
+      >
+        <Icon>{item.icon}</Icon>
+        {item.label}
+        <Icon sx={{ transition: "transform .2s", transform: anchor ? "rotate(180deg)" : "none" }}>
+          expand_more
+        </Icon>
+      </MDBox>
+      <Menu
+        id={menuId}
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        transformOrigin={{ vertical: "top", horizontal: "left" }}
+        PaperProps={{
+          sx: {
+            mt: 1,
+            p: 1,
+            borderRadius: "16px",
+            borderTop: `3px solid ${BRAND.amber}`,
+            boxShadow: "0 18px 40px rgba(11, 31, 107, 0.18)",
+          },
+        }}
+        MenuListProps={{
+          sx: wide
+            ? { display: "grid", gridTemplateColumns: { sm: "repeat(2, minmax(210px, 1fr))" } }
+            : { minWidth: 220 },
+        }}
+      >
+        {item.children.map((child) => (
+          <MenuItem
+            key={child.path}
+            component={RouterLink}
+            to={child.path}
+            selected={child.path === pathname}
+            onClick={() => setAnchor(null)}
+            sx={{ borderRadius: "10px", py: 1, gap: 1.25, color: BRAND.navy, fontWeight: 500 }}
+          >
+            <Icon sx={{ color: BRAND.blue }}>{child.icon}</Icon>
+            {child.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
+
+const navItemShape = PropTypes.shape({
+  label: PropTypes.string.isRequired,
+  icon: PropTypes.string.isRequired,
+  path: PropTypes.string,
+  children: PropTypes.arrayOf(PropTypes.object),
+});
+
+NavEntry.propTypes = {
+  item: navItemShape.isRequired,
+  pathname: PropTypes.string.isRequired,
+};
+
+/** The phone menu: every group listed out in a side panel, with log in and register. */
+function NavDrawer({ open, onClose, pathname }) {
+  const navigate = useNavigate();
+  const go = (path) => {
+    onClose();
+    navigate(path);
+  };
+  return (
+    <Drawer anchor="right" open={open} onClose={onClose} PaperProps={{ sx: { width: 300 } }}>
+      <MDBox display="flex" alignItems="center" justifyContent="space-between" p={2}>
+        <BrandWordmark size={40} />
+        <IconButton aria-label="Close menu" onClick={onClose}>
+          <Icon>close</Icon>
+        </IconButton>
+      </MDBox>
+      <MDBox component="nav" aria-label="Public website" px={1} pb={2} flex={1} overflow="auto">
+        {PUBLIC_NAV.primary.map((item) => (
+          <MDBox key={item.label} mb={0.5}>
+            {item.children ? (
+              <>
+                <MDTypography
+                  component="p"
+                  variant="caption"
+                  fontWeight="bold"
+                  textTransform="uppercase"
+                  px={1.5}
+                  pt={1.5}
+                  pb={0.5}
+                  sx={{ color: BRAND.muted, letterSpacing: "0.08em" }}
+                >
+                  {item.label}
+                </MDTypography>
+                {item.children.map((child) => (
+                  <MDBox
+                    key={child.path}
+                    component="button"
+                    type="button"
+                    onClick={() => go(child.path)}
+                    sx={drawerItemSx(child.path === pathname)}
+                  >
+                    <Icon sx={{ color: BRAND.blue }}>{child.icon}</Icon>
+                    {child.label}
+                  </MDBox>
+                ))}
+              </>
+            ) : (
+              <MDBox
+                component="button"
+                type="button"
+                onClick={() => go(item.path)}
+                sx={drawerItemSx(item.path === pathname)}
+              >
+                <Icon sx={{ color: BRAND.blue }}>{item.icon}</Icon>
+                {item.label}
+              </MDBox>
+            )}
+          </MDBox>
+        ))}
+      </MDBox>
+      <MDBox display="grid" gap={1} p={2} sx={{ borderTop: "1px solid #e6eaf5" }}>
+        <MDButton variant="outlined" onClick={() => go("/login")} sx={SECONDARY_BUTTON_SX}>
+          Log in
+        </MDButton>
+        <MDButton variant="contained" onClick={() => go("/register")} sx={PRIMARY_BUTTON_SX}>
+          Register a learner
+        </MDButton>
+      </MDBox>
+    </Drawer>
+  );
+}
+
+NavDrawer.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  pathname: PropTypes.string.isRequired,
+};
+
+export function PublicHeader() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
     <MDBox
@@ -54,110 +268,79 @@ function PublicHeader() {
       top={0}
       zIndex={1100}
       bgColor="white"
-      sx={{ borderBottom: "1px solid #e5e7eb" }}
+      sx={{
+        borderBottom: `3px solid ${BRAND.amber}`,
+        boxShadow: "0 4px 18px rgba(11, 31, 107, 0.08)",
+      }}
     >
       <MDBox
-        px={{ xs: 1.5, md: 4 }}
-        py={{ xs: 1, md: 0.75 }}
+        maxWidth="1440px"
+        mx="auto"
+        px={{ xs: 1.5, md: 3, lg: 5 }}
+        height={HEADER_HEIGHT}
         display="flex"
         alignItems="center"
         justifyContent="space-between"
         gap={2}
       >
         <MDBox
-          component="button"
-          type="button"
+          component={RouterLink}
+          to="/"
+          aria-label="eduClub home"
           display="flex"
-          alignItems="center"
-          border={0}
-          bgColor="transparent"
-          p={0}
-          sx={{ cursor: "pointer" }}
-          onClick={() => navigate("/")}
+          flexShrink={0}
+          sx={{ textDecoration: "none" }}
         >
-          <img
-            src={eduClubLogo}
-            alt="eduClub logo"
-            width="36"
-            height="36"
-            style={{ width: 36, height: 36, marginRight: 8 }}
-          />
-          <MDTypography component="span" variant="h5" fontWeight="bold" color="dark">
-            eduClub
-          </MDTypography>
+          <BrandWordmark size={46} />
         </MDBox>
 
-        {/* Inline from md up, so the whole header is one row rather than two. */}
         <MDBox
           component="nav"
           aria-label="Public website"
-          display={{ xs: "none", md: "flex" }}
+          display={{ xs: "none", lg: "flex" }}
           alignItems="center"
-          gap={0.25}
-          flex={1}
           justifyContent="center"
-          sx={{ minWidth: 0 }}
+          gap={0.5}
+          flex={1}
         >
           {PUBLIC_NAV.primary.map((item) => (
-            <MDButton
-              key={item.path}
-              variant={pathname === item.path ? "gradient" : "text"}
-              color={pathname === item.path ? "info" : "dark"}
-              size="small"
-              onClick={() => navigate(item.path)}
-              sx={{ whiteSpace: "nowrap", minWidth: "auto", px: 1 }}
-            >
-              {item.label}
-            </MDButton>
+            <NavEntry key={item.label} item={item} pathname={pathname} />
           ))}
         </MDBox>
 
-        <MDBox display="flex" alignItems="center" gap={{ xs: 0.5, sm: 1 }} flexShrink={0}>
-          <MDButton variant="outlined" color="info" size="small" onClick={() => navigate("/login")}>
-            Log In
+        <MDBox display="flex" alignItems="center" gap={1} flexShrink={0}>
+          <MDButton
+            variant="outlined"
+            size="small"
+            onClick={() => navigate("/login")}
+            sx={{ ...SECONDARY_BUTTON_SX, display: { xs: "none", sm: "inline-flex" } }}
+          >
+            <Icon sx={{ mr: 0.75 }}>login</Icon>
+            Log in
           </MDButton>
           <MDButton
-            variant="gradient"
-            color="warning"
+            variant="contained"
             size="small"
             onClick={() => navigate("/register")}
+            sx={PRIMARY_BUTTON_SX}
           >
             Register
           </MDButton>
+          <IconButton
+            aria-label="Open menu"
+            onClick={() => setDrawerOpen(true)}
+            sx={{ display: { lg: "none" }, color: BRAND.navy }}
+          >
+            <Icon fontSize="large">menu</Icon>
+          </IconButton>
         </MDBox>
       </MDBox>
-
-      <MDBox
-        component="nav"
-        aria-label="Public website"
-        px={{ xs: 1.5, md: 4 }}
-        pb={1}
-        display={{ xs: "flex", md: "none" }}
-        gap={0.5}
-        sx={{
-          overflowX: "auto",
-          scrollbarWidth: "none",
-          "&::-webkit-scrollbar": { display: "none" },
-        }}
-      >
-        {PUBLIC_NAV.primary.map((item) => (
-          <MDButton
-            key={item.path}
-            variant={pathname === item.path ? "gradient" : "text"}
-            color={pathname === item.path ? "info" : "dark"}
-            size="small"
-            onClick={() => navigate(item.path)}
-            sx={{ whiteSpace: "nowrap", minWidth: "auto" }}
-          >
-            {item.label}
-          </MDButton>
-        ))}
-      </MDBox>
+      <NavDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} pathname={pathname} />
     </MDBox>
   );
 }
 
-function PublicFooter() {
+export function PublicFooter() {
   const navigate = useNavigate();
 
   // Grouped by what a visitor is trying to do, and every path is a real public
@@ -193,20 +376,16 @@ function PublicFooter() {
   ];
 
   return (
-    <MDBox component="footer" bgColor="dark" px={{ xs: 2, md: 6 }} py={{ xs: 4, md: 5 }}>
+    <MDBox
+      component="footer"
+      px={{ xs: 2, md: 6 }}
+      py={{ xs: 4, md: 5 }}
+      sx={{ backgroundColor: BRAND.navy, borderTop: "1px solid rgba(255, 255, 255, 0.12)" }}
+    >
       <Grid container spacing={{ xs: 3, md: 4 }}>
         <Grid item xs={12} md={4}>
-          <MDBox display="flex" alignItems="center" gap={1} mb={1}>
-            <img
-              src={eduClubLogo}
-              alt="eduClub logo"
-              width="32"
-              height="32"
-              style={{ width: 32, height: 32 }}
-            />
-            <MDTypography component="p" variant="h5" color="white" fontWeight="bold">
-              eduClub
-            </MDTypography>
+          <MDBox mb={1.5}>
+            <BrandWordmark size={44} light />
           </MDBox>
           <MDTypography variant="body2" color="white" lineHeight={1.7} sx={{ opacity: 0.82 }}>
             Practical digital skills, progressive courses and engaging learning tools for children,
@@ -295,8 +474,47 @@ function PublicFooter() {
   );
 }
 
+// The white rounded card the public pages set their copy in, as on the register form.
+const CARD_SX = {
+  height: "100%",
+  borderRadius: "20px",
+  border: "1px solid #e3e9f7",
+  boxShadow: "0 12px 30px rgba(11, 31, 107, 0.07)",
+};
+
+const BODY_TEXT = "#455a64";
+
+/** The short line over a page title: blue words over an amber rule. */
+function Eyebrow({ children }) {
+  return (
+    <MDTypography
+      component="p"
+      fontWeight="bold"
+      sx={{
+        color: BRAND.blue,
+        fontSize: "0.85rem",
+        letterSpacing: "0.04em",
+        "&::after": {
+          content: '""',
+          display: "block",
+          width: 44,
+          height: 4,
+          borderRadius: 2,
+          mt: 0.75,
+          backgroundColor: BRAND.amber,
+        },
+      }}
+    >
+      {children}
+    </MDTypography>
+  );
+}
+
+Eyebrow.propTypes = {
+  children: PropTypes.node.isRequired,
+};
+
 function RelatedPages({ paths }) {
-  const navigate = useNavigate();
   if (!paths?.length) return null;
 
   return (
@@ -306,22 +524,25 @@ function RelatedPages({ paths }) {
         if (!related) return null;
         return (
           <Grid item xs={12} sm={6} lg={4} key={path}>
-            <Card sx={{ height: "100%" }}>
+            <Card sx={CARD_SX}>
               <MDBox p={2.5}>
-                <MDTypography component="h3" variant="h6" fontWeight="bold">
+                <MDTypography component="h3" variant="h6" fontWeight="bold" sx={{ color: BRAND.navy }}>
                   {related.h1}
                 </MDTypography>
-                <MDTypography variant="body2" mt={1} lineHeight={1.6} sx={{ color: "#455a64" }}>
+                <MDTypography variant="body2" mt={1} lineHeight={1.6} sx={{ color: BODY_TEXT }}>
                   {related.description}
                 </MDTypography>
-                <MDButton
-                  variant="text"
-                  color="info"
-                  sx={{ mt: 1.5, px: 0 }}
-                  onClick={() => navigate(path)}
+                <MDBox
+                  component={RouterLink}
+                  to={path}
+                  display="inline-flex"
+                  alignItems="center"
+                  gap={0.5}
+                  mt={1.5}
+                  sx={{ color: BRAND.blue, fontWeight: 700, fontSize: "0.9rem" }}
                 >
-                  Learn more <Icon>arrow_forward</Icon>
-                </MDButton>
+                  Learn more <Icon fontSize="small">arrow_forward</Icon>
+                </MDBox>
               </MDBox>
             </Card>
           </Grid>
@@ -335,42 +556,84 @@ RelatedPages.propTypes = {
   paths: PropTypes.arrayOf(PropTypes.string),
 };
 
+const PAGE_BACKGROUND = "linear-gradient(180deg, #f5f8ff 0%, #eef3fd 100%)";
+
 export function PublicNotFound() {
-  const navigate = useNavigate();
   usePublicSeo("/not-found");
   return (
-    <MDBox minHeight="100vh" bgColor="grey-100">
+    <MDBox minHeight="100vh" sx={{ background: PAGE_BACKGROUND }}>
       <PublicHeader />
       <MDBox px={2} py={10} textAlign="center">
-        <MDTypography variant="h1" fontWeight="bold">
+        <MDTypography variant="h1" fontWeight="bold" sx={{ color: BRAND.navy }}>
           Page not found
         </MDTypography>
-        <MDTypography variant="body1" color="text" mt={2}>
+        <MDTypography variant="body1" mt={2} sx={{ color: BODY_TEXT }}>
           The page may have moved. Explore eduClub courses or return to the homepage.
         </MDTypography>
-        <MDButton variant="gradient" color="info" sx={{ mt: 3 }} onClick={() => navigate("/")}>
-          Return Home
-        </MDButton>
+        <MDBox mt={3}>
+          <ActionButton action={{ label: "Return home", path: "/" }} />
+        </MDBox>
       </MDBox>
       <PublicFooter />
     </MDBox>
   );
 }
 
-// Only the home page gets the photographic hero. Every other public page keeps
-// the light editorial layout, which suits long-form copy better and keeps the
-// heaviest asset off pages that do not need it.
-const HERO_SHOWCASE = "/hero-learners-1200.webp";
-
+// Real figures only: these are the numbers eduClub reports for itself.
 const HERO_STATS = [
   ["10,000+", "Learners"],
   ["20+", "Schools"],
   ["10+", "Counties"],
 ];
 
+/** The home page photograph, closed by the navy wave carrying the real numbers. */
+function HomePhoto() {
+  return (
+    <MDBox
+      position="relative"
+      overflow="hidden"
+      sx={{
+        borderRadius: { xs: "24px", md: "32px" },
+        background: "linear-gradient(160deg, #f7f9ff 0%, #e3ecff 55%, #cfdeff 100%)",
+        boxShadow: "0 24px 60px rgba(11, 31, 107, 0.16)",
+      }}
+    >
+      <LearnersPhoto sx={{ width: "100%", pt: { xs: 2, md: 3 }, px: { xs: 1, md: 2 } }} />
+      <MDBox mt={{ xs: "-48px", md: "-80px" }} position="relative">
+        <BrandWave />
+        <MDBox
+          display="grid"
+          gridTemplateColumns="repeat(3, 1fr)"
+          px={{ xs: 2.5, md: 4 }}
+          pb={{ xs: 2.5, md: 3 }}
+          sx={{ backgroundColor: BRAND.navy }}
+        >
+          {HERO_STATS.map(([value, label], index) => (
+            <MDBox
+              key={label}
+              pl={index ? 2 : 0}
+              sx={{ borderLeft: index ? "1px solid rgba(255, 255, 255, 0.3)" : "none" }}
+            >
+              <MDTypography
+                component="p"
+                fontWeight="bold"
+                sx={{ color: BRAND.amber, fontSize: { xs: "1.35rem", md: "1.9rem" }, lineHeight: 1.1 }}
+              >
+                {value}
+              </MDTypography>
+              <MDTypography component="p" variant="button" sx={{ color: "#ffffff", fontWeight: 500 }}>
+                {label}
+              </MDTypography>
+            </MDBox>
+          ))}
+        </MDBox>
+      </MDBox>
+    </MDBox>
+  );
+}
+
 export default function PublicSite() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const { path, page } = getPublicPage(pathname);
   usePublicSeo(pathname);
 
@@ -379,146 +642,75 @@ export default function PublicSite() {
   const isHome = page.type === "home";
 
   return (
-    <MDBox minHeight="100vh" bgColor="grey-100">
+    <MDBox minHeight="100vh" sx={{ background: PAGE_BACKGROUND }}>
       <PublicHeader />
-      <MDBox
-        component="main"
-        sx={{
-          background:
-            "radial-gradient(circle at 10% 10%, rgba(26,115,232,0.14), transparent 32%), #f8fafc",
-        }}
-      >
+      <MDBox component="main">
         <MDBox
-          sx={
-            isHome
-              ? {
-                  backgroundColor: "#0a0f2c",
-                  backgroundImage:
-                    "radial-gradient(circle at 82% 18%, rgba(124,58,237,0.42), transparent 46%)," +
-                    "radial-gradient(circle at 8% 92%, rgba(37,99,235,0.30), transparent 44%)",
-                  // 58px is the one-row header. The hero fills what is left of
-                  // the first screen and stops there, so the section beneath it
-                  // is always the next thing a visitor scrolls to.
-                  minHeight: { md: "calc(100vh - 58px)" },
-                  display: "flex",
-                  alignItems: "center",
-                }
-              : undefined
-          }
+          px={{ xs: 2, md: 6, lg: 10 }}
+          pt={{ xs: 4, md: isHome ? 5 : 8 }}
+          pb={{ xs: 5, md: isHome ? 7 : 6 }}
+          maxWidth="1440px"
+          mx="auto"
         >
-          <MDBox
-            px={{ xs: 2, md: 6, lg: 10 }}
-            py={{ xs: isHome ? 3.5 : 6, md: isHome ? 2.5 : 9 }}
-            maxWidth="1440px"
-            mx="auto"
-            width="100%"
-          >
-            <Grid container spacing={{ xs: 4, md: 3, lg: 5 }} alignItems="center">
-              <Grid item xs={12} md={isHome ? 6 : 12}>
-                <Chip
-                  label={page.eyebrow}
-                  color="info"
-                  size="small"
-                  sx={isHome ? { color: "#fff" } : undefined}
-                />
-                {/* h1, intro and CTAs are unchanged: they carry the page's
-                    search value and are set per route in publicPages.js. */}
-                <MDTypography
-                  component="h1"
-                  variant="h1"
-                  fontWeight="bold"
-                  mt={2}
-                  sx={{
-                    maxWidth: 980,
-                    fontSize: isHome
-                      ? { xs: "1.8rem", sm: "2.4rem", md: "3.5rem" }
-                      : { xs: "2.35rem", md: "4rem" },
-                    lineHeight: isHome ? 1.14 : 1.08,
-                    ...(isHome && { color: "#ffffff" }),
-                  }}
-                >
-                  {page.h1}
-                </MDTypography>
-                <MDTypography
-                  component="p"
-                  variant="h5"
-                  mt={isHome ? 1.5 : 2.5}
-                  sx={{
-                    maxWidth: 900,
-                    color: isHome ? "#c3c8e8" : "#455a64",
-                    ...(isHome && {
-                      fontSize: { xs: "0.92rem", sm: "1.05rem", md: "1.25rem" },
-                      lineHeight: 1.55,
-                    }),
-                    ...(!isHome && { lineHeight: 1.65 }),
-                  }}
-                >
-                  {page.intro}
-                </MDTypography>
-                <MDBox display="flex" flexWrap="wrap" gap={1.25} mt={isHome ? 2.5 : 3.5}>
-                  <ActionButton action={page.primaryCta} size="large" />
-                  {page.secondaryCta && (
-                    <ActionButton
-                      action={page.secondaryCta}
-                      color={isHome ? "white" : "info"}
-                      variant="outlined"
-                      size="large"
-                    />
-                  )}
-                  {page.tertiaryCta && (
-                    <ActionButton
-                      action={page.tertiaryCta}
-                      color={isHome ? "white" : "dark"}
-                      variant="text"
-                      size="large"
-                    />
-                  )}
-                </MDBox>
-
-                {isHome && (
+          <Grid container spacing={{ xs: 4, md: 5 }} alignItems="center">
+            <Grid item xs={12} md={isHome ? 6 : 12}>
+              <Eyebrow>{page.eyebrow}</Eyebrow>
+              {/* h1, intro and CTAs are unchanged: they carry the page's
+                  search value and are set per route in publicPages.js. */}
+              <MDTypography
+                component="h1"
+                fontWeight="bold"
+                mt={2}
+                sx={{
+                  maxWidth: 980,
+                  color: BRAND.navy,
+                  fontSize: isHome
+                    ? { xs: "1.9rem", sm: "2.4rem", md: "3.1rem" }
+                    : { xs: "2rem", md: "3.2rem" },
+                  lineHeight: 1.12,
+                  letterSpacing: "-0.015em",
+                }}
+              >
+                {page.h1}
+              </MDTypography>
+              <MDTypography
+                component="p"
+                mt={2}
+                sx={{
+                  maxWidth: 820,
+                  color: BODY_TEXT,
+                  fontSize: { xs: "1rem", md: "1.15rem" },
+                  lineHeight: 1.65,
+                }}
+              >
+                {page.intro}
+              </MDTypography>
+              <MDBox display="flex" flexWrap="wrap" alignItems="center" gap={1.5} mt={3.5}>
+                <ActionButton action={page.primaryCta} />
+                {page.secondaryCta && <ActionButton action={page.secondaryCta} kind="secondary" />}
+                {page.tertiaryCta && (
                   <MDBox
-                    display="flex"
-                    flexWrap="wrap"
-                    gap={{ xs: 3, sm: 5 }}
-                    mt={{ xs: 3, md: 3.5 }}
+                    component={RouterLink}
+                    to={page.tertiaryCta.path}
+                    display="inline-flex"
+                    alignItems="center"
+                    gap={0.5}
+                    px={1}
+                    sx={{ color: BRAND.blue, fontWeight: 700, fontSize: "0.95rem" }}
                   >
-                    {HERO_STATS.map(([value, label]) => (
-                      <MDBox key={label}>
-                        <MDTypography
-                          variant="h4"
-                          sx={{ color: "#fff", fontWeight: 800, lineHeight: 1.1 }}
-                        >
-                          {value}
-                        </MDTypography>
-                        <MDTypography variant="caption" sx={{ color: "#9aa0c9" }}>
-                          {label}
-                        </MDTypography>
-                      </MDBox>
-                    ))}
+                    {page.tertiaryCta.label}
+                    <Icon fontSize="small">arrow_forward</Icon>
                   </MDBox>
                 )}
-              </Grid>
-
-              {isHome && (
-                <Grid item xs={12} md={6}>
-                  <MDBox
-                    sx={{
-                      // No horizontal bleed: the group has to sit whole inside
-                      // the column. Bleeding it past the gutter clipped the
-                      // learner on the right against the viewport edge.
-                      mt: { xs: 2, md: 0, lg: -2 },
-                      mb: { xs: -1, md: -2, lg: -4 },
-                    }}
-                  >
-                    <HeroShowcase
-                      image={HERO_SHOWCASE}
-                      alt="eduClub learners working together at a laptop"
-                    />
-                  </MDBox>
-                </Grid>
-              )}
+              </MDBox>
             </Grid>
-          </MDBox>
+
+            {isHome && (
+              <Grid item xs={12} md={6}>
+                <HomePhoto />
+              </Grid>
+            )}
+          </Grid>
         </MDBox>
 
         {isHome && <HomeSections />}
@@ -527,26 +719,26 @@ export default function PublicSite() {
           <Grid container spacing={3}>
             {page.sections.map((item) => (
               <Grid item xs={12} md={6} key={item.title}>
-                <Card sx={{ height: "100%" }}>
+                <Card sx={CARD_SX}>
                   <MDBox p={{ xs: 2.5, md: 3.5 }}>
-                    <MDTypography component="h2" variant="h4" fontWeight="bold">
+                    <MDTypography
+                      component="h2"
+                      variant="h4"
+                      fontWeight="bold"
+                      sx={{ color: BRAND.navy }}
+                    >
                       {item.title}
                     </MDTypography>
-                    <MDTypography
-                      variant="body1"
-                      mt={1.5}
-                      lineHeight={1.75}
-                      sx={{ color: "#455a64" }}
-                    >
+                    <MDTypography variant="body1" mt={1.5} lineHeight={1.75} sx={{ color: BODY_TEXT }}>
                       {item.body}
                     </MDTypography>
                     <MDBox mt={2}>
                       {item.points.map((point) => (
                         <MDBox key={point} display="flex" alignItems="flex-start" gap={1} mt={1}>
-                          <Icon color="success" fontSize="small">
+                          <Icon fontSize="small" sx={{ color: BRAND.blue, mt: "2px" }}>
                             check_circle
                           </Icon>
-                          <MDTypography variant="body2" sx={{ color: "#455a64" }}>
+                          <MDTypography variant="body2" sx={{ color: BODY_TEXT }}>
                             {point}
                           </MDTypography>
                         </MDBox>
@@ -560,23 +752,18 @@ export default function PublicSite() {
 
           {page.faqs?.length > 0 && (
             <MDBox mt={6}>
-              <MDTypography component="h2" variant="h3" fontWeight="bold" mb={2}>
+              <MDTypography component="h2" variant="h3" fontWeight="bold" mb={2} sx={{ color: BRAND.navy }}>
                 Frequently asked questions
               </MDTypography>
               <Grid container spacing={2}>
                 {page.faqs.map((faq) => (
                   <Grid item xs={12} md={6} key={faq.question}>
-                    <Card sx={{ height: "100%" }}>
+                    <Card sx={CARD_SX}>
                       <MDBox p={2.5}>
-                        <MDTypography component="h3" variant="h6" fontWeight="bold">
+                        <MDTypography component="h3" variant="h6" fontWeight="bold" sx={{ color: BRAND.navy }}>
                           {faq.question}
                         </MDTypography>
-                        <MDTypography
-                          variant="body2"
-                          mt={1}
-                          lineHeight={1.7}
-                          sx={{ color: "#455a64" }}
-                        >
+                        <MDTypography variant="body2" mt={1} lineHeight={1.7} sx={{ color: BODY_TEXT }}>
                           {faq.answer}
                         </MDTypography>
                       </MDBox>
@@ -589,7 +776,7 @@ export default function PublicSite() {
 
           {!isHome && page.related?.length > 0 && (
             <MDBox mt={6}>
-              <MDTypography component="h2" variant="h3" fontWeight="bold" mb={2}>
+              <MDTypography component="h2" variant="h3" fontWeight="bold" mb={2} sx={{ color: BRAND.navy }}>
                 Keep exploring eduClub
               </MDTypography>
               <RelatedPages paths={page.related} />
@@ -601,50 +788,44 @@ export default function PublicSite() {
               mt={7}
               p={{ xs: 3, md: 5 }}
               borderRadius="xl"
-              bgColor="info"
               display="flex"
               flexDirection={{ xs: "column", md: "row" }}
               alignItems={{ xs: "flex-start", md: "center" }}
               justifyContent="space-between"
-              gap={2}
+              gap={2.5}
+              sx={{ backgroundColor: BRAND.navy, borderTop: `5px solid ${BRAND.amber}` }}
             >
               <MDBox>
-                <MDTypography component="h2" variant="h3" color="white" fontWeight="bold">
-                  Ready to start learning?
+                <MDTypography component="h2" variant="h3" fontWeight="bold" sx={{ color: "#ffffff" }}>
+                  Ready to start{" "}
+                  <MDBox component="span" sx={{ color: BRAND.amber }}>
+                    learning?
+                  </MDBox>
                 </MDTypography>
-                <MDTypography variant="body1" color="white" mt={1}>
+                <MDTypography variant="body1" mt={1} sx={{ color: "rgba(255, 255, 255, 0.88)" }}>
                   Register a learner, log in to continue, or talk to us about your school.
                 </MDTypography>
               </MDBox>
-              <MDBox display="flex" flexWrap="wrap" gap={1}>
-                <MDButton variant="gradient" color="warning" onClick={() => navigate("/register")}>
-                  Register
-                </MDButton>
-                <MDButton variant="outlined" color="white" onClick={() => navigate("/login")}>
-                  Log In
-                </MDButton>
+              <MDBox display="flex" flexWrap="wrap" gap={1.25}>
+                <ActionButton action={{ label: "Register a learner", path: "/register" }} kind="amber" />
+                <ActionButton action={{ label: "Log in", path: "/login" }} kind="light" />
               </MDBox>
             </MDBox>
           )}
 
           {path === "/contact" && (
             <MDBox display="flex" flexWrap="wrap" gap={1.5} mt={3}>
-              <MDButton component="a" href={SITE_CONTACT.emailHref} variant="gradient" color="info">
-                Email {SITE_CONTACT.email}
-              </MDButton>
-              <MDButton component="a" href={SITE_CONTACT.phoneHref} variant="outlined" color="dark">
-                Call {SITE_CONTACT.phoneDisplay}
-              </MDButton>
-              <MDButton
-                component="a"
-                href={SITE_CONTACT.whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="outlined"
-                color="success"
-              >
-                WhatsApp
-              </MDButton>
+              <ActionButton
+                action={{ label: `Email ${SITE_CONTACT.email}`, path: SITE_CONTACT.emailHref }}
+              />
+              <ActionButton
+                action={{ label: `Call ${SITE_CONTACT.phoneDisplay}`, path: SITE_CONTACT.phoneHref }}
+                kind="secondary"
+              />
+              <ActionButton
+                action={{ label: "WhatsApp", path: SITE_CONTACT.whatsappHref }}
+                kind="secondary"
+              />
             </MDBox>
           )}
         </MDBox>

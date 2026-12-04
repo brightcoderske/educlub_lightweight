@@ -10,14 +10,47 @@ export const SITE_CONTACT = {
   whatsappHref: "https://wa.me/254740073575",
 };
 
+// Top-level items with `children` open as a menu; each child is a real public route.
 export const PUBLIC_NAV = {
   primary: [
-    { label: "Courses", path: "/courses" },
-    { label: "Typing", path: "/typing" },
-    { label: "Quizzes", path: "/quizzes" },
-    { label: "Competitions", path: "/competitions" },
-    { label: "Bootcamps", path: "/holiday-bootcamps" },
-    { label: "For Schools", path: "/for-schools" },
+    { label: "Home", icon: "home", path: "/" },
+    {
+      label: "Courses",
+      icon: "menu_book",
+      children: [
+        { label: "All courses", icon: "apps", path: "/courses" },
+        { label: "Scratch coding", icon: "extension", path: "/courses/scratch-coding" },
+        { label: "Python programming", icon: "terminal", path: "/courses/python-programming" },
+        { label: "Web development", icon: "language", path: "/courses/web-development" },
+        { label: "Mobile apps", icon: "smartphone", path: "/courses/mobile-app-development" },
+        { label: "Data analysis", icon: "insights", path: "/courses/data-analysis" },
+        { label: "Artificial intelligence", icon: "psychology", path: "/courses/artificial-intelligence" },
+        { label: "Prompt engineering", icon: "chat", path: "/courses/prompt-engineering" },
+        { label: "Digital literacy", icon: "computer", path: "/courses/digital-literacy" },
+        { label: "Learning to learn", icon: "lightbulb", path: "/courses/learning-to-learn" },
+      ],
+    },
+    {
+      label: "Activities",
+      icon: "sports_esports",
+      children: [
+        { label: "Typing tutor", icon: "keyboard", path: "/typing" },
+        { label: "Quizzes", icon: "quiz", path: "/quizzes" },
+        { label: "Competitions", icon: "emoji_events", path: "/competitions" },
+        { label: "Holiday bootcamps", icon: "wb_sunny", path: "/holiday-bootcamps" },
+      ],
+    },
+    { label: "For Schools", icon: "school", path: "/for-schools" },
+    {
+      label: "About",
+      icon: "info",
+      children: [
+        { label: "About us", icon: "groups", path: "/about" },
+        { label: "Contact", icon: "call", path: "/contact" },
+        { label: "Privacy", icon: "lock", path: "/privacy" },
+        { label: "User agreement", icon: "gavel", path: "/user-agreement" },
+      ],
+    },
   ],
   utility: [
     { label: "Log In", path: "/login" },

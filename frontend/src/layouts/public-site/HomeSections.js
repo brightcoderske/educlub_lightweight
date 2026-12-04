@@ -6,6 +6,14 @@ import Icon from "@mui/material/Icon";
 import MDBox from "components/MDBox";
 import MDButton from "components/MDButton";
 import MDTypography from "components/MDTypography";
+import {
+  ACCENT_GRADIENT,
+  AMBER_BUTTON_SX,
+  BRAND,
+  BrandWave,
+  ON_DARK_OUTLINE_SX,
+  PRIMARY_BUTTON_SX,
+} from "components/Brand";
 
 /**
  * The visual bands on the home page, between the hero and the written sections.
@@ -16,21 +24,24 @@ import MDTypography from "components/MDTypography";
  */
 
 const PERSONAS = [
-  ["Coder", "Build games and apps", "code", "#2563eb", "#e8f0fe", "/courses"],
-  ["AI Explorer", "Discover smart technology", "smart_toy", "#7c3aed", "#f1eafe", "/courses"],
-  ["Web Creator", "Bring ideas online", "web", "#0d9488", "#e2f7f4", "/courses"],
-  ["Digital Designer", "Create bold visuals", "brush", "#ea580c", "#fdeee2", "/courses"],
-  ["Data Thinker", "Find stories in numbers", "insights", "#0891b2", "#e0f5fa", "/quizzes"],
-  ["Fast Typist", "Type with speed and accuracy", "keyboard", "#db2777", "#fdeaf3", "/typing"],
+  ["Coder", "Build games and apps", "code", "#1d4ed8", "#e8efff", "/courses"],
+  ["AI Explorer", "Discover smart technology", "smart_toy", "#b45309", "#fff4d6", "/courses"],
+  ["Web Creator", "Bring ideas online", "web", "#1d4ed8", "#e8efff", "/courses"],
+  ["Digital Designer", "Create bold visuals", "brush", "#b45309", "#fff4d6", "/courses"],
+  ["Data Thinker", "Find stories in numbers", "insights", "#1d4ed8", "#e8efff", "/quizzes"],
+  ["Fast Typist", "Type with speed and accuracy", "keyboard", "#b45309", "#fff4d6", "/typing"],
 ];
 
 const STEPS = [
-  ["Learn", "Structured courses in Scratch, Python, web and more.", "menu_book", "#2563eb", "#e8f0fe"],
-  ["Practise", "Improve with typing lessons, quizzes and challenges.", "keyboard", "#7c3aed", "#f1eafe"],
-  ["Build", "Create real projects and bring your ideas to life.", "construction", "#0d9488", "#e2f7f4"],
-  ["Compete", "Join competitions and represent your school.", "emoji_events", "#ea580c", "#fdeee2"],
-  ["Grow", "Earn badges and achievements as you learn.", "trending_up", "#db2777", "#fdeaf3"],
+  ["Learn", "Structured courses in Scratch, Python, web and more.", "menu_book", "#1d4ed8", "#e8efff"],
+  ["Practise", "Improve with typing lessons, quizzes and challenges.", "keyboard", "#b45309", "#fff4d6"],
+  ["Build", "Create real projects and bring your ideas to life.", "construction", "#1d4ed8", "#e8efff"],
+  ["Compete", "Join competitions and represent your school.", "emoji_events", "#b45309", "#fff4d6"],
+  ["Grow", "Earn badges and achievements as you learn.", "trending_up", "#1d4ed8", "#e8efff"],
 ];
+
+const NAVY_CARD = ACCENT_GRADIENT;
+const BLUE_CARD = `linear-gradient(140deg, ${BRAND.blue} 0%, #2b5ee8 100%)`;
 
 const EXPLORE = [
   [
@@ -38,7 +49,7 @@ const EXPLORE = [
     "Build speed. Improve accuracy. Beat your personal best.",
     "Start Typing",
     "/typing",
-    "linear-gradient(140deg,#2563eb,#1e40af)",
+    NAVY_CARD,
     "keyboard",
   ],
   [
@@ -46,7 +57,7 @@ const EXPLORE = [
     "Step-by-step courses for beginners to advanced learners.",
     "Explore Courses",
     "/courses",
-    "linear-gradient(140deg,#7c3aed,#4c1d95)",
+    NAVY_CARD,
     "school",
   ],
   [
@@ -54,7 +65,7 @@ const EXPLORE = [
     "Test what you know with daily quizzes and challenges.",
     "Try a Quiz",
     "/quizzes",
-    "linear-gradient(140deg,#059669,#065f46)",
+    BLUE_CARD,
     "quiz",
   ],
   [
@@ -62,7 +73,7 @@ const EXPLORE = [
     "Represent your school. Compete. Win. Make your name.",
     "View Competitions",
     "/competitions",
-    "linear-gradient(140deg,#ea580c,#9a3412)",
+    BLUE_CARD,
     "emoji_events",
   ],
   [
@@ -70,7 +81,7 @@ const EXPLORE = [
     "Build something amazing during the holidays.",
     "See Bootcamps",
     "/holiday-bootcamps",
-    "linear-gradient(140deg,#db2777,#9d174d)",
+    BLUE_CARD,
     "rocket_launch",
   ],
 ];
@@ -78,11 +89,11 @@ const EXPLORE = [
 function SectionHeading({ title, subtitle }) {
   return (
     <MDBox textAlign="center" mb={3}>
-      <MDTypography component="h2" variant="h3" fontWeight="bold" sx={{ color: "#101828" }}>
+      <MDTypography component="h2" variant="h3" fontWeight="bold" sx={{ color: BRAND.navy }}>
         {title}
       </MDTypography>
       {subtitle && (
-        <MDTypography variant="body2" mt={0.75} sx={{ color: "#667085" }}>
+        <MDTypography variant="body2" mt={0.75} sx={{ color: BRAND.muted }}>
           {subtitle}
         </MDTypography>
       )}
@@ -106,26 +117,26 @@ function DashboardSketch() {
       aria-hidden
       sx={{
         borderRadius: "14px",
-        border: "1px solid #2b3166",
-        bgcolor: "#111634",
+        border: "1px solid #2c47a8",
+        bgcolor: "#132a85",
         overflow: "hidden",
-        boxShadow: "0 24px 60px rgba(3,6,28,0.45)",
+        boxShadow: "0 24px 60px rgba(3,10,40,0.35)",
       }}
     >
       <MDBox
         sx={{
           px: 2,
           py: 1.25,
-          borderBottom: "1px solid #2b3166",
+          borderBottom: "1px solid #2c47a8",
           display: "flex",
           alignItems: "center",
           gap: 0.75,
         }}
       >
-        {["#ff5f57", "#febc2e", "#28c840"].map((colour) => (
-          <MDBox key={colour} sx={{ width: 9, height: 9, borderRadius: "50%", bgcolor: colour }} />
-        ))}
-        <MDTypography variant="caption" sx={{ color: "#8f96c9", ml: 1 }}>
+        <Icon sx={{ color: BRAND.amber }} fontSize="small">
+          dashboard
+        </Icon>
+        <MDTypography variant="caption" sx={{ color: "#c7d2fe" }}>
           School Dashboard
         </MDTypography>
       </MDBox>
@@ -143,14 +154,14 @@ function DashboardSketch() {
                 sx={{
                   p: 1.25,
                   borderRadius: "10px",
-                  bgcolor: "#1a2050",
-                  border: "1px solid #2b3166",
+                  bgcolor: "#1a3596",
+                  border: "1px solid #2c47a8",
                 }}
               >
                 <MDTypography variant="h6" sx={{ color: "#fff", fontWeight: 800, lineHeight: 1.1 }}>
                   {value}
                 </MDTypography>
-                <MDTypography variant="caption" sx={{ color: "#8f96c9" }}>
+                <MDTypography variant="caption" sx={{ color: "#c7d2fe" }}>
                   {label}
                 </MDTypography>
               </MDBox>
@@ -163,11 +174,11 @@ function DashboardSketch() {
             mt: 1.5,
             p: 1.5,
             borderRadius: "10px",
-            bgcolor: "#1a2050",
-            border: "1px solid #2b3166",
+            bgcolor: "#1a3596",
+            border: "1px solid #2c47a8",
           }}
         >
-          <MDTypography variant="caption" sx={{ color: "#8f96c9", display: "block", mb: 1 }}>
+          <MDTypography variant="caption" sx={{ color: "#c7d2fe", display: "block", mb: 1 }}>
             Learner progress
           </MDTypography>
           {/* A rising trend line, drawn as bars so it needs no chart library. */}
@@ -179,7 +190,7 @@ function DashboardSketch() {
                   flex: 1,
                   height: `${value}%`,
                   borderRadius: "3px 3px 1px 1px",
-                  background: "linear-gradient(#7dd3fc,#2563eb)",
+                  background: `linear-gradient(${BRAND.amber}, #f59e0b)`,
                 }}
               />
             ))}
@@ -194,7 +205,7 @@ function SchoolLabBand() {
   const navigate = useNavigate();
 
   return (
-    <MDBox sx={{ bgcolor: "#0a0f2c" }}>
+    <MDBox sx={{ bgcolor: "#ffffff" }}>
       <MDBox px={{ xs: 2, md: 6, lg: 10 }} py={{ xs: 5, md: 8 }} maxWidth="1440px" mx="auto">
         <Grid container spacing={{ xs: 3, md: 6 }} alignItems="center">
           <Grid item xs={12} md={6}>
@@ -202,32 +213,27 @@ function SchoolLabBand() {
               component="h2"
               variant="h3"
               fontWeight="bold"
-              sx={{ color: "#fff", fontSize: { xs: "1.6rem", md: "2.2rem" }, lineHeight: 1.2 }}
+              sx={{ color: BRAND.navy, fontSize: { xs: "1.6rem", md: "2.2rem" }, lineHeight: 1.2 }}
             >
               Turn your computer lab into a{" "}
               <MDBox
                 component="span"
-                sx={{
-                  background: "linear-gradient(90deg,#4cc9f0,#a78bfa)",
-                  WebkitBackgroundClip: "text",
-                  WebkitTextFillColor: "transparent",
-                  backgroundClip: "text",
-                }}
+                sx={{ color: BRAND.blue }}
               >
                 future-skills lab.
               </MDBox>
             </MDTypography>
-            <MDTypography variant="body2" mt={1.5} sx={{ color: "#c3c8e8", lineHeight: 1.6 }}>
+            <MDTypography variant="body2" mt={1.5} sx={{ color: BRAND.muted, lineHeight: 1.6 }}>
               Everything your school needs to run an exciting coding and digital-skills programme.
             </MDTypography>
 
             <MDBox mt={2}>
               {LAB_POINTS.map((point) => (
                 <MDBox key={point} display="flex" alignItems="center" gap={1} mt={1}>
-                  <Icon sx={{ color: "#4ade80" }} fontSize="small">
+                  <Icon sx={{ color: BRAND.blue }} fontSize="small">
                     check_circle
                   </Icon>
-                  <MDTypography variant="body2" sx={{ color: "#dfe3f7" }}>
+                  <MDTypography variant="body2" sx={{ color: BRAND.navy }}>
                     {point}
                   </MDTypography>
                 </MDBox>
@@ -235,10 +241,8 @@ function SchoolLabBand() {
             </MDBox>
 
             <MDButton
-              variant="gradient"
-              color="warning"
-              size="large"
-              sx={{ mt: 3 }}
+              variant="contained"
+              sx={{ ...PRIMARY_BUTTON_SX, mt: 3, px: 3 }}
               onClick={() => navigate("/for-schools")}
             >
               Bring eduClub to your school
@@ -258,16 +262,12 @@ function ClosingCta() {
   const navigate = useNavigate();
 
   return (
-    <MDBox
-      sx={{
-        background: "linear-gradient(120deg,#4c1d95 0%,#1e3a8a 55%,#0e7490 100%)",
-      }}
-    >
+    <MDBox>
+      <BrandWave />
       <MDBox
+        sx={{ backgroundColor: BRAND.navy }}
         px={{ xs: 2, md: 6 }}
         py={{ xs: 5, md: 7 }}
-        maxWidth="900px"
-        mx="auto"
         textAlign="center"
       >
         <MDTypography
@@ -283,17 +283,15 @@ function ClosingCta() {
         </MDTypography>
         <MDBox display="flex" flexWrap="wrap" gap={1.25} justifyContent="center" mt={3}>
           <MDButton
-            variant="gradient"
-            color="warning"
-            size="large"
+            variant="contained"
+            sx={{ ...AMBER_BUTTON_SX, px: 3 }}
             onClick={() => navigate("/register")}
           >
             Start learning free
           </MDButton>
           <MDButton
             variant="outlined"
-            color="white"
-            size="large"
+            sx={{ ...ON_DARK_OUTLINE_SX, px: 3 }}
             onClick={() => navigate("/for-schools")}
           >
             eduClub for schools
@@ -355,7 +353,7 @@ function HomeSections() {
                   <MDTypography variant="button" fontWeight="bold" display="block" mt={1.75}>
                     {label}
                   </MDTypography>
-                  <MDTypography variant="caption" sx={{ color: "#667085", display: "block", mt: 0.5, lineHeight: 1.45 }}>
+                  <MDTypography variant="caption" sx={{ color: BRAND.muted, display: "block", mt: 0.5, lineHeight: 1.45 }}>
                     {description}
                   </MDTypography>
                   <MDTypography variant="caption" sx={{ color: colour, display: "block", mt: 1.25, fontWeight: 800 }}>
@@ -368,7 +366,7 @@ function HomeSections() {
         </Grid>
       </MDBox>
 
-      <MDBox sx={{ bgcolor: "#f7f8fc" }}>
+      <MDBox sx={{ bgcolor: "#ffffff" }}>
         <MDBox px={{ xs: 2, md: 6, lg: 10 }} py={{ xs: 5, md: 8 }} maxWidth="1440px" mx="auto">
           <SectionHeading
             title="One platform. Many ways to grow."
@@ -403,14 +401,26 @@ function HomeSections() {
                     >
                       <Icon sx={{ color: colour }}>{icon}</Icon>
                     </MDBox>
-                    <MDTypography variant="caption" sx={{ color: colour, fontWeight: 800 }}>
-                      0{index + 1}
-                    </MDTypography>
+                    <MDBox
+                      sx={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: "50%",
+                        bgcolor: BRAND.navy,
+                        color: "#fff",
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: "0.85rem",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {index + 1}
+                    </MDBox>
                   </MDBox>
-                  <MDTypography variant="h6" fontWeight="bold" sx={{ color: "#101828" }}>
+                  <MDTypography variant="h6" fontWeight="bold" sx={{ color: BRAND.navy }}>
                     {title}
                   </MDTypography>
-                  <MDTypography variant="body2" sx={{ color: "#667085", mt: 0.75, lineHeight: 1.55 }}>
+                  <MDTypography variant="body2" sx={{ color: BRAND.muted, mt: 0.75, lineHeight: 1.55 }}>
                     {body}
                   </MDTypography>
                 </MDBox>
@@ -450,16 +460,7 @@ function HomeSections() {
                   overflow: "hidden",
                   boxShadow: "0 16px 34px rgba(16,24,40,.16)",
                   transition: "transform 160ms ease, box-shadow 160ms ease",
-                  "&::after": {
-                    content: '""',
-                    position: "absolute",
-                    width: 170,
-                    height: 170,
-                    borderRadius: "50%",
-                    right: -55,
-                    bottom: -85,
-                    bgcolor: "rgba(255,255,255,.1)",
-                  },
+                  borderBottom: `5px solid ${BRAND.amber}`,
                   "&:hover": {
                     transform: "translateY(-5px)",
                     boxShadow: "0 22px 42px rgba(16,24,40,.24)",

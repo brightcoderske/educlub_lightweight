@@ -42,3 +42,21 @@ export function registrationIssues(form = {}) {
 
   return issues;
 }
+
+// The register form asks in three steps; each missing item belongs to one of
+// them. Anything not listed here (password, consent) is on the last step.
+const STEP_OF_ISSUE = {
+  "learner first name": 0,
+  "learner second name": 0,
+  grade: 0,
+  "academic term": 0,
+  "learner email": 0,
+  school: 0,
+  "parent or guardian name": 1,
+  "parent or guardian phone": 1,
+};
+
+/** What still stops the learner moving past `step` (0, 1 or 2). */
+export function stepIssues(form = {}, step = 0) {
+  return registrationIssues(form).filter((issue) => (STEP_OF_ISSUE[issue] ?? 2) === step);
+}

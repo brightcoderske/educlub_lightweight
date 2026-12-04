@@ -8,9 +8,24 @@ test("registration explains every missing requirement and supports password visi
   const source = readSource("layouts/landing/index.js");
 
   expect(source).toContain("registrationIssues");
-  expect(source).toContain("showPassword");
-  expect(source).toContain("visibility_off");
+  expect(source).toContain("PasswordField");
   expect(source).toContain("Complete before registering:");
+});
+
+test("each register step lists only what that step still needs", () => {
+  const { stepIssues } = require("layouts/landing/registrationValidation");
+  const form = { registration_type: "school", parent_consent: false };
+
+  expect(stepIssues(form, 0)).toEqual(
+    expect.arrayContaining(["learner first name", "grade", "learner email", "school"])
+  );
+  expect(stepIssues(form, 0)).not.toContain("password");
+  expect(stepIssues(form, 1)).toEqual(["parent or guardian name", "parent or guardian phone"]);
+  expect(stepIssues(form, 2)).toEqual(
+    expect.arrayContaining(["password", "parent or guardian consent"])
+  );
+  expect(stepIssues({ ...form, registration_type: "independent", school_id: "independent" }, 0))
+    .not.toContain("school");
 });
 
 test("staff course preview stays in client-side navigation", () => {

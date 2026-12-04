@@ -124,9 +124,14 @@ test("public navigation keeps learner login and registration immediately availab
     { label: "Log In", path: "/login" },
     { label: "Register", path: "/register" },
   ]);
-  expect(PUBLIC_NAV.primary.map((item) => item.path)).toEqual(
+  const navPaths = PUBLIC_NAV.primary.flatMap((item) =>
+    item.children ? item.children.map((child) => child.path) : [item.path]
+  );
+  expect(navPaths).toEqual(
     expect.arrayContaining(["/courses", "/typing", "/competitions", "/for-schools"])
   );
+  // Every menu entry is a real public page, so no link in the header can 404.
+  navPaths.forEach((path) => expect(PUBLIC_PAGES[path]).toBeDefined());
 });
 
 test("SEO data uses production canonicals and page-specific educational schema", () => {
@@ -167,12 +172,13 @@ test("the home page carries its body content in HomeSections", () => {
 
 test("public pages size brand images and use accessible muted text", () => {
   const source = readFileSync(resolve(__dirname, "../layouts/public-site/index.js"), "utf8");
-  // The point is that the brand image carries explicit dimensions so it cannot
-  // shift the header as it loads - not that it is any particular size. Both
-  // attributes are required, where this previously checked only the height.
-  expect(source).toMatch(/<img[^>]*\swidth="\d+"/);
-  expect(source).toMatch(/<img[^>]*\sheight="\d+"/);
-  expect(source).toContain('component="span"');
+  // The logo must not shift the header as it loads: the site uses the shared
+  // wordmark at a set size, and the wordmark holds its image in a disc with a
+  // fixed width and height.
+  const brand = readFileSync(resolve(__dirname, "../components/Brand/index.js"), "utf8");
+  expect(source).toMatch(/<BrandWordmark size=\{\d+\}/);
+  expect(brand).toMatch(/width: size,\s*height: size,/);
+  expect(brand).toContain('component="span"');
   expect(source).toContain("#455a64");
 });
 
@@ -188,10 +194,10 @@ test("routes expose public content, login, registration and a real not-found pag
   expect(appSource).toContain('"noindex, nofollow"');
 });
 
-test("direct registration URLs open the learner registration dialog", () => {
+test("the register page is the learner registration form itself, under the site header", () => {
   const landingSource = readFileSync(resolve(__dirname, "../layouts/landing/index.js"), "utf8");
-  expect(landingSource).toContain('pathname === "/register"');
-  expect(landingSource).toContain("setRegistrationOpen(true)");
+  expect(landingSource).toContain("<PublicHeader />");
+  expect(landingSource).not.toContain("<Dialog");
   expect(landingSource).toContain("InputLabelProps={{ shrink: true }}");
 });
 
