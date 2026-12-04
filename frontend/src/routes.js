@@ -38,6 +38,7 @@ const ModuleLearn = lazy(() => import("layouts/learner/module-learn"));
 const LearnerProgress = lazy(() => import("layouts/learner/progress"));
 const LearnerProfile = lazy(() => import("layouts/learner/profile"));
 const WeeklyLearning = lazy(() => import("layouts/weekly-learning"));
+const QuizPerformance = lazy(() => import("layouts/quiz-performance"));
 const SignIn = lazy(() => import("layouts/authentication/sign-in"));
 const ResetPassword = lazy(() => import("layouts/authentication/reset-password"));
 const ForgotPassword = lazy(() => import("layouts/authentication/forgot-password"));
@@ -142,6 +143,16 @@ const routes = [
     route: "/system-admin/typing-quizzes",
     component: <WeeklyLearning />,
     roles: ["system_admin"],
+  },
+  {
+    type: "collapse",
+    name: "Quiz Performance",
+    key: "system-admin-quiz-performance",
+    icon: <Icon fontSize="small">leaderboard</Icon>,
+    route: "/system-admin/quiz-performance",
+    component: <QuizPerformance />,
+    roles: ["system_admin"],
+    hidden: true,
   },
   {
     type: "collapse",
@@ -494,6 +505,16 @@ const routes = [
     route: "/school-admin/typing-quizzes",
     component: <WeeklyLearning />,
     roles: ["school_admin", "teacher"],
+  },
+  {
+    type: "collapse",
+    name: "Quiz Performance",
+    key: "school-admin-quiz-performance",
+    icon: <Icon fontSize="small">leaderboard</Icon>,
+    route: "/school-admin/quiz-performance",
+    component: <QuizPerformance />,
+    roles: ["school_admin", "teacher"],
+    hidden: true,
   },
   {
     type: "collapse",

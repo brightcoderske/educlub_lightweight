@@ -6,6 +6,7 @@ const path = require("path");
 const courseProgressService = require("./courseProgress.service");
 const { getBadgeTier } = require("./moduleBadges.service");
 const { getTypingBadge } = require("./typingBadges");
+const { competitionPositions } = require("./standings");
 const { uploadLocalPath } = require("../utils/uploads");
 
 const DEFAULT_REPORT_CARD_SETTINGS = Object.freeze({
@@ -696,39 +697,38 @@ async function getLearnerCompetitionResults(learnerId, term, academicYear) {
   if (!range?.start_date || !range?.end_date) return [];
 
   const result = await query(
-    `WITH ranked AS (
-       SELECT cr.learner_id,
-              cr.competition_id,
-              cr.result_stage,
-              cr.learner_grade,
-              cr.total_score,
-              cr.quiz_score,
-              cr.typing_wpm,
-              cr.typing_accuracy,
-              c.name AS competition_name,
-              c.competition_type,
-              c.start_date,
-              c.end_date,
-              RANK() OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-                ORDER BY cr.total_score DESC NULLS LAST
-              ) AS \`rank\`,
-              COUNT(*) OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-              )::integer AS participant_count
-       FROM competition_results cr
-       JOIN competitions c ON c.id = cr.competition_id
-       WHERE cr.result_stage = 'final'
-         AND c.start_date <= $3::date
-         AND c.end_date >= $2::date
-     )
-     SELECT *
-     FROM ranked
-     WHERE learner_id = $1
-     ORDER BY start_date DESC, competition_name`,
+    `SELECT cr.learner_id,
+            cr.competition_id,
+            cr.result_stage,
+            cr.learner_grade,
+            cr.total_score,
+            cr.quiz_score,
+            cr.typing_wpm,
+            cr.typing_accuracy,
+            c.name AS competition_name,
+            c.competition_type,
+            c.start_date,
+            c.end_date
+     FROM competition_results cr
+     JOIN competitions c ON c.id = cr.competition_id
+     WHERE cr.result_stage = 'final'
+       AND cr.learner_id = $1
+       AND c.start_date <= $3::date
+       AND c.end_date >= $2::date
+     ORDER BY c.start_date DESC, c.name`,
     [learnerId, range.start_date, range.end_date]
   );
-  return result.rows;
+  // The same places the competition pages show, worked out now.
+  return Promise.all(
+    result.rows.map(async (row) => {
+      const place = (await competitionPositions(row.competition_id)).get(String(learnerId));
+      return {
+        ...row,
+        rank: place?.position ?? null,
+        participant_count: place?.participants ?? null,
+      };
+    })
+  );
 }
 
 async function hasReportPeriodData(learnerId, term, academicYear) {

@@ -24,6 +24,7 @@ import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
+import { openQuizPerformance } from "layouts/quiz-performance/paths";
 import { apiClient } from "lib/api";
 
 const SETUP_PATH = "/system-admin/typing-quizzes";
@@ -61,7 +62,7 @@ function formatDateRange(startDate, endDate) {
 }
 
 function SystemAdminCompetitions() {
-  const { isSystemAdmin } = useAuth();
+  const { user, isSystemAdmin } = useAuth();
   const navigate = useNavigate();
   const [competitions, setCompetitions] = useState([]);
   const [error, setError] = useState("");
@@ -259,6 +260,21 @@ function SystemAdminCompetitions() {
                                   }
                                 >
                                   Quiz Setup
+                                </MDButton>
+                              )}
+                              {competition.competition_type !== "typing" && (
+                                <MDButton
+                                  variant="text"
+                                  color="dark"
+                                  size="small"
+                                  onClick={() =>
+                                    openQuizPerformance(user, null, {
+                                      kind: "competition",
+                                      competition: competition.id,
+                                    })
+                                  }
+                                >
+                                  Results
                                 </MDButton>
                               )}
                             </MDBox>

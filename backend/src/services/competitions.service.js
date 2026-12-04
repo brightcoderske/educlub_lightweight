@@ -3,6 +3,7 @@ const { query } = require("../config");
 const env = require("../config/env");
 const flutterwave = require("./flutterwave.service");
 const { isSchoolStaff, positiveId } = require("./assessmentOwnership");
+const { competitionPositions } = require("./standings");
 
 const COMPETITION_TYPES = new Set([
   "quiz",
@@ -97,35 +98,23 @@ async function listCompetitionsForLearner(userId) {
   if (!learner) return [];
 
   const result = await query(
-    `WITH ranked_results AS (
-       SELECT cr.*,
-              RANK() OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-                ORDER BY cr.total_score DESC NULLS LAST
-              ) AS calculated_rank,
-              COUNT(*) OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-              )::integer AS participant_count
-       FROM competition_results cr
-       WHERE cr.result_stage = 'final'
-     )
-     SELECT c.*,
+    `SELECT c.*,
             ce.status AS enrollment_status,
             ce.enrolled_at,
             ce.payment_reference,
-            rr.total_score,
-            rr.quiz_score,
-            rr.typing_wpm,
-            rr.typing_accuracy,
-            rr.calculated_rank AS \`rank\`,
-            rr.participant_count
+            cr.id AS result_id,
+            cr.total_score,
+            cr.quiz_score,
+            cr.typing_wpm,
+            cr.typing_accuracy
      FROM competitions c
      LEFT JOIN competition_enrollments ce
        ON ce.competition_id = c.id
       AND ce.learner_id = $1
-     LEFT JOIN ranked_results rr
-       ON rr.competition_id = c.id
-      AND rr.learner_id = $1
+     LEFT JOIN competition_results cr
+       ON cr.competition_id = c.id
+      AND cr.learner_id = $1
+      AND cr.result_stage = 'final'
      WHERE c.is_active = true
        AND (c.school_id IS NULL OR c.school_id = $2)
        AND (c.end_date >= CURRENT_DATE OR ce.status = 'enrolled')
@@ -133,11 +122,22 @@ async function listCompetitionsForLearner(userId) {
     [learner.id, learner.school_id]
   );
 
-  return result.rows
-    .filter((competition) =>
-      isCompetitionVisibleForGrade(competition, learner.grade)
-    )
-    .map(hydrateCompetition);
+  const visible = result.rows.filter((competition) =>
+    isCompetitionVisibleForGrade(competition, learner.grade)
+  );
+  // A learner's place is worked out now, against everyone's current results.
+  return Promise.all(
+    visible.map(async ({ result_id: resultId, ...competition }) => {
+      const place = resultId
+        ? (await competitionPositions(competition.id)).get(String(learner.id))
+        : null;
+      return hydrateCompetition({
+        ...competition,
+        rank: place?.position ?? null,
+        participant_count: place?.participants ?? null,
+      });
+    })
+  );
 }
 
 // The system administrator sees every competition; school staff see eduClub's
@@ -547,14 +547,7 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
             cr.quiz_score,
             cr.typing_wpm,
             cr.typing_accuracy,
-            cr.total_score,
-            RANK() OVER (
-              PARTITION BY ce.competition_id, COALESCE(cr.result_stage, $6), l.grade
-              ORDER BY cr.total_score DESC NULLS LAST
-            ) AS \`rank\`,
-            COUNT(cr.id) OVER (
-              PARTITION BY ce.competition_id, COALESCE(cr.result_stage, $6), l.grade
-            )::integer AS participant_count
+            cr.total_score
      FROM competition_enrollments ce
      JOIN learners l ON l.id = ce.learner_id
      JOIN competitions c ON c.id = ce.competition_id
@@ -580,7 +573,21 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
     values
   );
 
-  return result.rows;
+  // Places are among everyone in the competition (every school, the same
+  // grade), not only the learners this report happens to list.
+  const positions = new Map();
+  for (const competitionId of new Set(result.rows.map((row) => row.competition_id))) {
+    // eslint-disable-next-line no-await-in-loop -- one small query per competition listed
+    positions.set(competitionId, await competitionPositions(competitionId, normalized.stage));
+  }
+  return result.rows.map((row) => {
+    const place = positions.get(row.competition_id)?.get(String(row.learner_id));
+    return {
+      ...row,
+      rank: place?.position ?? null,
+      participant_count: place?.participants ?? null,
+    };
+  });
 }
 
 async function getLearnerCompetitionPerformance(
@@ -595,20 +602,7 @@ async function getLearnerCompetitionPerformance(
   const resultStage = normalizeResultStage(stage);
 
   const result = await query(
-    `WITH ranked_results AS (
-       SELECT cr.*,
-              RANK() OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-                ORDER BY cr.total_score DESC NULLS LAST
-              ) AS calculated_rank,
-              COUNT(*) OVER (
-                PARTITION BY cr.competition_id, cr.result_stage, cr.learner_grade
-              )::integer AS participant_count
-       FROM competition_results cr
-       WHERE cr.competition_id = $2
-         AND cr.result_stage = $3
-     )
-     SELECT c.id,
+    `SELECT c.id,
             c.name,
             c.competition_type,
             c.start_date,
@@ -616,27 +610,33 @@ async function getLearnerCompetitionPerformance(
             ce.status AS enrollment_status,
             ce.enrolled_at,
             l.grade,
-            rr.result_stage,
-            rr.quiz_score,
-            rr.typing_wpm,
-            rr.typing_accuracy,
-            rr.total_score,
-            rr.calculated_rank AS position,
-            rr.participant_count
+            cr.result_stage,
+            cr.quiz_score,
+            cr.typing_wpm,
+            cr.typing_accuracy,
+            cr.total_score
      FROM competitions c
      JOIN competition_enrollments ce
        ON ce.competition_id = c.id AND ce.learner_id = $1
      JOIN learners l ON l.id = ce.learner_id
-     LEFT JOIN ranked_results rr
-       ON rr.competition_id = c.id AND rr.learner_id = $1
+     LEFT JOIN competition_results cr
+       ON cr.competition_id = c.id AND cr.learner_id = $1 AND cr.result_stage = $3
      WHERE c.id = $2
        AND ce.status = 'enrolled'`,
     [learner.id, competitionId, resultStage]
   );
 
-  if (!result.rows[0])
+  const performance = result.rows[0];
+  if (!performance)
     throw new Error("Competition performance is not available.");
-  return result.rows[0];
+  const place = (await competitionPositions(competitionId, resultStage)).get(
+    String(learner.id)
+  );
+  return {
+    ...performance,
+    position: place?.position ?? null,
+    participant_count: place?.participants ?? null,
+  };
 }
 
 module.exports = {

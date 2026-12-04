@@ -1609,6 +1609,8 @@ function ActivityManagerDialog({
                                   : questionType === "ordering"
                                   ? question.options
                                   : "",
+                              // Typed answers are marked by eduClub AI unless turned off.
+                              ...(questionType === "short_answer" ? { ai_marking: true } : {}),
                             });
                           }}
                           SelectProps={{ native: true }}

@@ -257,6 +257,8 @@ function QuestionEditor({
           : questionType === "short_answer"
           ? [""]
           : "",
+      // Typed answers are marked by eduClub AI unless the author turns it off.
+      ...(questionType === "short_answer" ? { ai_marking: true } : {}),
     });
   };
 

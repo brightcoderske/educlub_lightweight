@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Grid from "@mui/material/Grid";
 import Card from "@mui/material/Card";
@@ -6,7 +6,6 @@ import Dialog from "@mui/material/Dialog";
 import DialogContent from "@mui/material/DialogContent";
 import Chip from "@mui/material/Chip";
 import Icon from "@mui/material/Icon";
-import IconButton from "@mui/material/IconButton";
 
 import MDBox from "components/MDBox";
 import MDButton from "components/MDButton";
@@ -24,7 +23,7 @@ import CodeSnippet from "components/CodeSnippet";
 import { blockedPasteProps, countPasteSignal } from "lib/noPaste";
 import CodingQuestion from "layouts/learner/module-learn/CodingQuestion";
 import { answersWithCodeRuns } from "layouts/learner/module-learn/codingAnswers";
-import { AnswerSignals, CodingAnswerReview } from "layouts/course-builder/CodingQuestionAuthoring";
+import { openQuizPerformance } from "layouts/quiz-performance/paths";
 import { normalizeAcceptableAnswers } from "./quizAnswerUtils";
 import {
   canAuthorAssessments as viewerCanAuthor,
@@ -40,7 +39,6 @@ import {
   emptyQuizForm,
   readFileAsDataUrl,
   shuffled,
-  formatReviewAnswer,
   gradeOptions,
 } from "./weeklyLearningUtils";
 
@@ -122,15 +120,6 @@ function WeeklyLearning() {
   const [quizRemaining, setQuizRemaining] = useState(0);
   const [quizMissing, setQuizMissing] = useState([]);
   const [quizSubmitting, setQuizSubmitting] = useState(false);
-  const [quizAttemptReview, setQuizAttemptReview] = useState(null);
-  const [quizAttemptReviewLoading, setQuizAttemptReviewLoading] = useState(false);
-  const [quizReviewFilters, setQuizReviewFilters] = useState({
-    grade: "",
-    stream: "",
-    learnerName: "",
-  });
-  const [quizMarkDrafts, setQuizMarkDrafts] = useState({});
-  const [savingQuizAttemptId, setSavingQuizAttemptId] = useState(null);
   const quizStartedAtRef = useRef(null);
   const quizSubmitRef = useRef(null);
   const typingSubmitRef = useRef(null);
@@ -149,26 +138,6 @@ function WeeklyLearning() {
   });
   const [typingForm, setTypingForm] = useState(emptyTypingForm);
   const [quizForm, setQuizForm] = useState(emptyQuizForm);
-  const quizReviewOptions = useMemo(() => {
-    const attempts = quizAttemptReview?.attempts || [];
-    return {
-      grades: [...new Set(attempts.map((attempt) => attempt.grade).filter(Boolean))].sort(),
-      streams: [...new Set(attempts.map((attempt) => attempt.stream).filter(Boolean))].sort(),
-    };
-  }, [quizAttemptReview?.attempts]);
-  const filteredQuizAttempts = useMemo(() => {
-    const learnerName = quizReviewFilters.learnerName.trim().toLowerCase();
-    return (quizAttemptReview?.attempts || []).filter(
-      (attempt) =>
-        (!quizReviewFilters.grade || attempt.grade === quizReviewFilters.grade) &&
-        (!quizReviewFilters.stream || attempt.stream === quizReviewFilters.stream) &&
-        (!learnerName ||
-          String(attempt.full_name || "")
-            .toLowerCase()
-            .includes(learnerName))
-    );
-  }, [quizAttemptReview?.attempts, quizReviewFilters]);
-
   const loadData = async (background = false) => {
     const hasVisibleData = typingTests.length > 0 || quizTests.length > 0;
     setLoading(!background && !hasVisibleData);
@@ -820,106 +789,21 @@ function WeeklyLearning() {
     }
   };
 
-  const openQuizAttemptReview = async (test, learnerName = "") => {
-    setError("");
-    setQuizAttemptReviewLoading(true);
-    setQuizReviewFilters({ grade: "", stream: "", learnerName });
-    setQuizAttemptReview({ test, attempts: [] });
-    try {
-      const review = await apiClient.get(
-        `/quiz-tests/tests/${test.id}/attempts?${assessmentPeriodQuery(test)}`
-      );
-      setQuizAttemptReview(review);
-      setQuizMarkDrafts(
-        Object.fromEntries(
-          (review.attempts || []).map((attempt) => [
-            attempt.id,
-            Object.fromEntries(
-              (review.test?.questions || []).map((question) => [
-                question.id,
-                Number(
-                  attempt.feedback?.[question.id]?.points ??
-                    attempt.feedback?.[String(question.id)]?.points ??
-                    0
-                ),
-              ])
-            ),
-          ])
-        )
-      );
-    } catch (err) {
-      setQuizAttemptReview(null);
-      setError(err.message || "Could not load quiz attempts.");
-    } finally {
-      setQuizAttemptReviewLoading(false);
-    }
-  };
+  // A quiz's results open on their own page, in a new tab.
+  const openQuizAttemptReview = (test) => openQuizPerformance(user, test);
 
-  // A score in the weekly matrix links to the work behind it: find the weekly
-  // quiz for that week and open the attempt review filtered to that learner,
-  // which is also where per-question marking happens.
+  // A score in the weekly matrix links to the work behind it: the weekly quiz
+  // for that week, on its results page, with that learner found.
   const openWeekQuizReview = (learner, weekNumber) => {
     const test = quizTests.find(
       (item) => Number(item.week_number) === Number(weekNumber) && item.quiz_type !== "competition"
     );
-
     if (!test) {
       setError(`No weekly quiz found for week ${weekNumber}.`);
       return;
     }
-
-    openQuizAttemptReview(test, learner.full_name || "");
+    openQuizPerformance(user, test, { kind: "weekly", learner_name: learner.full_name || "" });
   };
-
-  const saveQuizAttemptMarks = async (attempt) => {
-    setError("");
-    setMessage("");
-    setSavingQuizAttemptId(attempt.id);
-    try {
-      const updated = await apiClient.put(
-        `/quiz-tests/attempts/${attempt.id}/marks?${assessmentPeriodQuery(
-          quizAttemptReview?.test
-        )}`,
-        {
-          question_marks: quizMarkDrafts[attempt.id],
-        }
-      );
-      setQuizAttemptReview((current) => ({
-        ...current,
-        attempts: current.attempts.map((item) =>
-          item.id === attempt.id ? { ...item, ...updated } : item
-        ),
-      }));
-      setMessage(
-        `Updated ${attempt.full_name}'s mark to ${updated.earned_points} / ${updated.total_points}.`
-      );
-    } catch (err) {
-      setError(err.message || "Could not update quiz marks.");
-    } finally {
-      setSavingQuizAttemptId(null);
-    }
-  };
-
-  const reviewedQuestionResult = (attempt, question) => {
-    const maxPoints = Number(question.points || 0);
-    const savedResult =
-      attempt.feedback?.[question.id] ?? attempt.feedback?.[String(question.id)] ?? {};
-    const points = Number(
-      quizMarkDrafts[attempt.id]?.[question.id] ??
-        quizMarkDrafts[attempt.id]?.[String(question.id)] ??
-        savedResult.points ??
-        0
-    );
-    if (points >= maxPoints) return { points, status: "Right", color: "success" };
-    if (points > 0) return { points, status: "Partly right", color: "warning" };
-    return { points: 0, status: "Wrong", color: "error" };
-  };
-
-  const reviewedAttemptTotal = (attempt) =>
-    (quizAttemptReview?.test?.questions || []).reduce(
-      (sum, question) => sum + reviewedQuestionResult(attempt, question).points,
-      0
-    );
 
   const openQuizTest = async (test) => {
     setError("");
@@ -1528,232 +1412,6 @@ function WeeklyLearning() {
         )}
       </MDBox>
       <Footer />
-      <Dialog
-        open={Boolean(quizAttemptReview)}
-        onClose={() => setQuizAttemptReview(null)}
-        maxWidth="lg"
-        fullWidth
-      >
-        <DialogContent sx={{ bgcolor: palette.page }}>
-          <MDBox display="flex" justifyContent="space-between" alignItems="flex-start" mb={2}>
-            <MDBox>
-              <MDTypography variant="h5" fontWeight="bold">
-                Quiz Submissions
-              </MDTypography>
-              <MDTypography variant="body2" color="text">
-                {quizAttemptReview?.test?.name || "Weekly quiz"}
-              </MDTypography>
-            </MDBox>
-            <IconButton title="Close" onClick={() => setQuizAttemptReview(null)}>
-              <Icon>close</Icon>
-            </IconButton>
-          </MDBox>
-          {quizAttemptReviewLoading ? (
-            <MDTypography variant="body2" color="text">
-              Loading learner answers...
-            </MDTypography>
-          ) : !quizAttemptReview?.attempts?.length ? (
-            <MDTypography variant="body2" color="text">
-              No learner attempts have been submitted yet.
-            </MDTypography>
-          ) : (
-            <MDBox display="flex" flexDirection="column" gap={1.5}>
-              <Grid container spacing={1.5}>
-                <Grid item xs={12} md={4}>
-                  <MDInput
-                    label="Learner name"
-                    fullWidth
-                    value={quizReviewFilters.learnerName}
-                    onChange={(event) =>
-                      setQuizReviewFilters((current) => ({
-                        ...current,
-                        learnerName: event.target.value,
-                      }))
-                    }
-                  />
-                </Grid>
-                <Grid item xs={12} md={4}>
-                  <MDInput
-                    select
-                    label="Grade"
-                    fullWidth
-                    SelectProps={{ native: true }}
-                    value={quizReviewFilters.grade}
-                    onChange={(event) =>
-                      setQuizReviewFilters((current) => ({
-                        ...current,
-                        grade: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">All grades</option>
-                    {quizReviewOptions.grades.map((grade) => (
-                      <option key={grade} value={grade}>
-                        {grade}
-                      </option>
-                    ))}
-                  </MDInput>
-                </Grid>
-                <Grid item xs={12} md={4}>
-                  <MDInput
-                    select
-                    label="Stream"
-                    fullWidth
-                    SelectProps={{ native: true }}
-                    value={quizReviewFilters.stream}
-                    onChange={(event) =>
-                      setQuizReviewFilters((current) => ({
-                        ...current,
-                        stream: event.target.value,
-                      }))
-                    }
-                  >
-                    <option value="">All streams</option>
-                    {quizReviewOptions.streams.map((stream) => (
-                      <option key={stream} value={stream}>
-                        {stream}
-                      </option>
-                    ))}
-                  </MDInput>
-                </Grid>
-              </Grid>
-              {!filteredQuizAttempts.length && (
-                <MDTypography variant="body2" color="text">
-                  No learner attempts match these filters.
-                </MDTypography>
-              )}
-              {filteredQuizAttempts.map((attempt) => (
-                <Card key={attempt.id} variant="outlined">
-                  <MDBox p={2}>
-                    <MDBox
-                      display="flex"
-                      justifyContent="space-between"
-                      alignItems="flex-start"
-                      gap={2}
-                      flexWrap="wrap"
-                      mb={1.5}
-                    >
-                      <MDBox>
-                        <MDTypography variant="button" fontWeight="bold">
-                          {attempt.full_name}
-                        </MDTypography>
-                        <MDTypography variant="caption" color="text" display="block">
-                          {attempt.grade || "Grade not set"}
-                          {attempt.stream ? ` | ${attempt.stream}` : ""} | Attempt{" "}
-                          {attempt.attempt_number}
-                        </MDTypography>
-                      </MDBox>
-                      <MDBox display="flex" alignItems="center" gap={1} flexWrap="wrap">
-                        <MDButton
-                          variant="gradient"
-                          color="info"
-                          size="small"
-                          disabled={savingQuizAttemptId === attempt.id}
-                          onClick={() => saveQuizAttemptMarks(attempt)}
-                        >
-                          {savingQuizAttemptId === attempt.id ? "Saving..." : "Save Reviewed Marks"}
-                        </MDButton>
-                        <Chip
-                          label={`${reviewedAttemptTotal(attempt)} / ${attempt.total_points}`}
-                          color={
-                            attempt.total_points &&
-                            (reviewedAttemptTotal(attempt) / attempt.total_points) * 100 >=
-                              Number(quizAttemptReview.test?.pass_score || 0)
-                              ? "success"
-                              : "warning"
-                          }
-                          size="small"
-                        />
-                      </MDBox>
-                    </MDBox>
-                    <MDBox display="flex" flexDirection="column" gap={1}>
-                      {(quizAttemptReview.test?.questions || []).map((question, questionIndex) => {
-                        const answer =
-                          attempt.answers?.[question.id] ??
-                          attempt.answers?.[question.position] ??
-                          attempt.answers?.[String(question.position)];
-                        const reviewed = reviewedQuestionResult(attempt, question);
-                        return (
-                          <MDBox
-                            key={question.id}
-                            p={1.25}
-                            borderRadius="md"
-                            sx={{
-                              bgcolor:
-                                reviewed.color === "success"
-                                  ? "#ecfdf5"
-                                  : reviewed.color === "warning"
-                                  ? "#fff7ed"
-                                  : "#fef2f2",
-                              border: `1px solid ${
-                                reviewed.color === "success"
-                                  ? "#a7f3d0"
-                                  : reviewed.color === "warning"
-                                  ? "#fed7aa"
-                                  : "#fecaca"
-                              }`,
-                            }}
-                          >
-                            <MDTypography variant="caption" fontWeight="bold">
-                              {questionIndex + 1}. {question.prompt}
-                            </MDTypography>
-                            {question.question_type === "coding" ? (
-                              <CodingAnswerReview
-                                answer={answer}
-                                feedback={attempt.feedback?.[question.id]}
-                              />
-                            ) : (
-                              <>
-                                <MDTypography variant="caption" display="block" color="text">
-                                  Learner answer: {formatReviewAnswer(answer)}
-                                </MDTypography>
-                                <MDTypography variant="caption" display="block" color="text">
-                                  Accepted answer: {formatReviewAnswer(question.correct_answer)}
-                                </MDTypography>
-                                <AnswerSignals feedback={attempt.feedback?.[question.id]} />
-                              </>
-                            )}
-                            <MDBox
-                              display="flex"
-                              alignItems="center"
-                              gap={1}
-                              mt={1}
-                              flexWrap="wrap"
-                            >
-                              <MDInput
-                                type="number"
-                                label={`Mark / ${Number(question.points || 0)}`}
-                                value={reviewed.points}
-                                inputProps={{
-                                  min: 0,
-                                  max: Number(question.points || 0),
-                                  step: "any",
-                                }}
-                                onFocus={(event) => event.target.select()}
-                                onChange={(event) =>
-                                  setQuizMarkDrafts((current) => ({
-                                    ...current,
-                                    [attempt.id]: {
-                                      ...(current[attempt.id] || {}),
-                                      [question.id]: event.target.value,
-                                    },
-                                  }))
-                                }
-                                sx={{ width: 125 }}
-                              />
-                              <Chip label={reviewed.status} color={reviewed.color} size="small" />
-                            </MDBox>
-                          </MDBox>
-                        );
-                      })}
-                    </MDBox>
-                  </MDBox>
-                </Card>
-              ))}
-            </MDBox>
-          )}
-        </DialogContent>
-      </Dialog>
       <Dialog open={Boolean(activeTest)} onClose={() => null} maxWidth="lg" fullWidth>
         <DialogContent>
           {activeTest && currentLesson() && (

@@ -25,6 +25,8 @@ test("AI is asked only for questions the author switched it on for", () => {
   const item = aiMarkingItem(shortQuestion, "it does things again", { correct: false });
   assert.equal(item.id, "q1");
   assert.equal(item.learner_answer, "it does things again");
+  assert.deepEqual(item.suggested_answer, ["repeats code"]);
+  assert.equal(item.max_points, 2);
 });
 
 test("written code goes to AI only without tests and only when changed", () => {
@@ -52,7 +54,7 @@ test("AI marks can raise a mark but never lower it, and failures wait for the te
     b: { correct: false, points: 2, tests_passed: 1 },
     c: { correct: null, points: 0, needs_review: true },
   };
-  applyAiMarks(marks, items, { a: { fraction: 1, feedback: "Well done." }, b: { fraction: 0.25, feedback: "" } });
+  applyAiMarks(marks, items, { a: { points: 2, feedback: "Well done." }, b: { points: 1, feedback: "" } });
   assert.deepEqual(marks.a, {
     correct: true,
     points: 2,
@@ -68,17 +70,23 @@ test("AI marks can raise a mark but never lower it, and failures wait for the te
 });
 
 test("the AI reply is read strictly", () => {
-  const items = [{ id: "q1" }, { id: "q2" }];
+  const items = [
+    { id: "q1", max_points: 3 },
+    { id: "q2", max_points: 2 },
+    { id: "q3", max_points: 2 },
+  ];
   const reply = JSON.stringify({
     results: [
-      { id: "q1", fraction: 7, feedback: "x".repeat(500) },
-      { id: "q2", fraction: "nope" },
-      { id: "other", fraction: 1 },
+      { id: "q1", points: 7, feedback: "x".repeat(500) },
+      { id: "q2", points: "nope" },
+      { id: "q3", points: -1 },
+      { id: "other", points: 1 },
     ],
   });
   const marks = readMarkingReply(`\`\`\`json\n${reply}\n\`\`\``, items);
-  assert.deepEqual(Object.keys(marks), ["q1"]);
-  assert.equal(marks.q1.fraction, 1);
+  assert.deepEqual(Object.keys(marks), ["q1", "q3"]);
+  assert.equal(marks.q1.points, 3);
+  assert.equal(marks.q3.points, 0);
   assert.equal(marks.q1.feedback.length, 300);
   assert.throws(() => readMarkingReply("not json", items));
 });

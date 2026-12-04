@@ -55,7 +55,10 @@ const editorFallback = (
   </MDTypography>
 );
 
-/** "Let eduClub AI mark typed answers", for short answers and coding questions. */
+/**
+ * "eduClub AI marks typed answers", for short answers and coding questions:
+ * on for new ones, so typed answers are marked without the teacher.
+ */
 export function AiMarkingToggle({ checked, onChange }) {
   return (
     <FormControlLabel
@@ -64,8 +67,9 @@ export function AiMarkingToggle({ checked, onChange }) {
       }
       label={
         <MDTypography variant="caption" color="text">
-          Let eduClub AI mark typed answers the exact check does not accept (it can only add marks;
-          you can change them when reviewing)
+          eduClub AI marks typed answers against your suggested answer and awards up to this
+          question&apos;s full marks, so you need not review them (it can only add marks; you can still
+          change them)
         </MDTypography>
       }
     />
