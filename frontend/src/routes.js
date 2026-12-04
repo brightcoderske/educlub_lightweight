@@ -259,6 +259,15 @@ const routes = [
   },
   {
     type: "collapse",
+    name: "Leaderboard",
+    key: "system-admin-leaderboard",
+    icon: <Icon fontSize="small">leaderboard</Icon>,
+    route: "/system-admin/leaderboard",
+    component: <Leaderboard />,
+    roles: ["system_admin"],
+  },
+  {
+    type: "collapse",
     name: "Reports",
     key: "system-admin-reports",
     icon: <Icon fontSize="small">assessment</Icon>,

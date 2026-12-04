@@ -25,19 +25,9 @@ import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
 import { apiClient } from "lib/api";
+import { competitionLeaderboardPath, competitionReportEndpoint } from "lib/competitionReport";
 
 const SETUP_PATH = "/system-admin/typing-quizzes";
-
-function buildReportEndpoint(filters) {
-  const params = new URLSearchParams();
-  params.set("status", filters.status);
-  params.set("sort", filters.sort);
-  params.set("stage", filters.stage);
-  if (filters.competitionId) params.set("competition_id", filters.competitionId);
-  if (filters.grade) params.set("grade", filters.grade);
-  if (filters.type) params.set("type", filters.type);
-  return `/competitions/report?${params.toString()}`;
-}
 
 function formatDisplayDate(value) {
   if (!value) return "-";
@@ -87,7 +77,7 @@ function SystemAdminCompetitions() {
 
   const loadReportRows = async () => {
     try {
-      setReportRows(await apiClient.get(buildReportEndpoint(reportFilters)));
+      setReportRows(await apiClient.get(competitionReportEndpoint("system_admin", reportFilters)));
     } catch (err) {
       setError(err.message || "Failed to load competition reporting");
     }
@@ -119,6 +109,17 @@ function SystemAdminCompetitions() {
       <DashboardNavbar
         title="Competition Manager"
         subtitle="Create learning-platform-backed competitions and monitor enrolment."
+        actions={
+          <MDButton
+            variant="outlined"
+            color="info"
+            onClick={() =>
+              navigate(competitionLeaderboardPath("system_admin", reportFilters.competitionId))
+            }
+          >
+            Leaderboard
+          </MDButton>
+        }
       />
       <MDBox py={2}>
         <Grid container spacing={3} mt={1}>

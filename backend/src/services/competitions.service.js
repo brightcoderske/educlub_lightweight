@@ -490,7 +490,8 @@ async function processFlutterwaveWebhook(payload = {}) {
 }
 
 function normalizeCompetitionReportFilters(filters = {}) {
-  const status = ["available", "current", "past"].includes(filters.status)
+  // "all" is the leaderboard's: a competition is ranked whether or not it has ended.
+  const status = ["available", "current", "past", "all"].includes(filters.status)
     ? filters.status
     : "available";
   const sort = filters.sort === "asc" ? "asc" : "desc";
@@ -529,6 +530,7 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
     current:
       "c.is_active = TRUE AND c.start_date <= CURRENT_DATE AND c.end_date >= CURRENT_DATE",
     past: "c.end_date < CURRENT_DATE",
+    all: "TRUE",
   };
   const sortDirection = normalized.sort === "asc" ? "ASC" : "DESC";
 
@@ -538,6 +540,7 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
             l.email AS learner_email,
             l.grade,
             l.stream,
+            s.name AS school_name,
             c.name AS competition_name,
             c.competition_type,
             c.start_date,
@@ -558,6 +561,7 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
      FROM competition_enrollments ce
      JOIN learners l ON l.id = ce.learner_id
      JOIN competitions c ON c.id = ce.competition_id
+     LEFT JOIN schools s ON s.id = l.school_id
      LEFT JOIN competition_results cr
        ON cr.competition_id = ce.competition_id
       AND cr.learner_id = ce.learner_id

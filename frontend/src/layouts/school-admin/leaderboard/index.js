@@ -14,12 +14,16 @@ import TableRow from "@mui/material/TableRow";
 import DashboardLayout from "examples/LayoutContainers/DashboardLayout";
 import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Footer from "examples/Footer";
+import CompetitionLeaderboard from "components/CompetitionLeaderboard";
 import { useAuth } from "context/AuthContext";
 import { apiClient } from "lib/api";
 import { getCachedPage, setCachedPage } from "lib/pageCache";
 
 function Leaderboard() {
-  const { user, isSchoolAdmin } = useAuth();
+  const { user, isSchoolAdmin, isSystemAdmin } = useAuth();
+  // Weekly leaderboards are one school's; the system administrator comes here
+  // for competition rankings only.
+  const schoolStaff = isSchoolAdmin();
   const [weekNumber, setWeekNumber] = useState(1);
   const [term, setTerm] = useState("Term 1");
   const [academicYear, setAcademicYear] = useState(2024);
@@ -76,11 +80,11 @@ function Leaderboard() {
   };
 
   useEffect(() => {
-    const cacheKey = `school-admin:${user?.schoolId}:leaderboard:${weekNumber}:${term}:${academicYear}:${category}`;
-    fetchLeaderboard();
+    if (schoolStaff) fetchLeaderboard();
   }, [weekNumber, term, academicYear, category]);
 
   useEffect(() => {
+    if (!schoolStaff) return;
     const loadTerms = async () => {
       const cacheKey = `school-admin:${user?.schoolId}:leaderboard-terms`;
       const cached = getCachedPage(cacheKey)?.value;
@@ -120,182 +124,190 @@ function Leaderboard() {
     return "success";
   };
 
-  if (!isSchoolAdmin()) {
-    return <MDBox>Access denied. School Admin only.</MDBox>;
+  if (!schoolStaff && !isSystemAdmin()) {
+    return <MDBox>Access denied. School staff only.</MDBox>;
   }
 
   return (
     <DashboardLayout>
       <DashboardNavbar
-        title="Weekly Leaderboards"
-        subtitle="View weekly performance for quizzes, typing, and active course progress."
+        title="Leaderboards"
+        subtitle={
+          schoolStaff
+            ? "Weekly quiz, typing and course progress, and competition rankings."
+            : "Competition rankings across every school."
+        }
       />
       <MDBox py={2}>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <Card>
-              <MDBox p={2}>
-                <MDTypography variant="button" fontWeight="medium" display="block" mb={1}>
-                  Filter Options
-                </MDTypography>
+          {schoolStaff && (
+            <Grid item xs={12}>
+              <Card>
+                <MDBox p={2}>
+                  <MDTypography variant="button" fontWeight="medium" display="block" mb={1}>
+                    Filter Options
+                  </MDTypography>
 
-                <Grid container spacing={2} mb={2}>
-                  <Grid item xs={12} md={3}>
-                    <MDInput
-                      label="Week Number"
-                      fullWidth
-                      type="number"
-                      value={weekNumber}
-                      onChange={(e) => setWeekNumber(parseInt(e.target.value))}
-                    />
-                  </Grid>
-                  <Grid item xs={12} md={3}>
-                    <MDInput
-                      label="Term"
-                      fullWidth
-                      select
-                      value={term}
-                      onChange={(e) => setTerm(e.target.value)}
-                      SelectProps={{ native: true }}
-                    >
-                      {terms.length === 0 && <option value="">No terms configured</option>}
-                      {terms.map((termItem) => (
-                        <option key={termItem.id} value={termItem.name}>
-                          {termItem.name} ({termItem.academic_year || "Year not set"})
-                        </option>
-                      ))}
-                    </MDInput>
-                  </Grid>
-                  <Grid item xs={12} md={3}>
-                    <MDInput
-                      label="Academic Year"
-                      fullWidth
-                      select
-                      value={academicYear}
-                      onChange={(e) => setAcademicYear(Number(e.target.value))}
-                      SelectProps={{ native: true }}
-                    >
-                      {[...new Set(terms.map((item) => item.academic_year).filter(Boolean))].map(
-                        (year) => (
-                          <option key={year} value={year}>
-                            {year}
+                  <Grid container spacing={2} mb={2}>
+                    <Grid item xs={12} md={3}>
+                      <MDInput
+                        label="Week Number"
+                        fullWidth
+                        type="number"
+                        value={weekNumber}
+                        onChange={(e) => setWeekNumber(parseInt(e.target.value))}
+                      />
+                    </Grid>
+                    <Grid item xs={12} md={3}>
+                      <MDInput
+                        label="Term"
+                        fullWidth
+                        select
+                        value={term}
+                        onChange={(e) => setTerm(e.target.value)}
+                        SelectProps={{ native: true }}
+                      >
+                        {terms.length === 0 && <option value="">No terms configured</option>}
+                        {terms.map((termItem) => (
+                          <option key={termItem.id} value={termItem.name}>
+                            {termItem.name} ({termItem.academic_year || "Year not set"})
                           </option>
-                        )
-                      )}
-                    </MDInput>
-                  </Grid>
-                  <Grid item xs={12} md={3}>
-                    <MDInput
-                      label="Category"
-                      fullWidth
-                      select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      SelectProps={{ native: true }}
-                    >
-                      <option value="quiz">Quiz</option>
-                      <option value="typing">Typing</option>
-                      <option value="active_course">Active Course</option>
-                    </MDInput>
-                  </Grid>
-                </Grid>
-
-                {error && (
-                  <MDBox mb={2}>
-                    <MDTypography variant="caption" color="error">
-                      {error}
-                    </MDTypography>
-                  </MDBox>
-                )}
-              </MDBox>
-            </Card>
-          </Grid>
-
-          <Grid item xs={12}>
-            <Card>
-              <MDBox p={2}>
-                <MDTypography variant="button" fontWeight="medium" display="block" mb={1}>
-                  {category.charAt(0).toUpperCase() + category.slice(1).replace("_", " ")} Top{" "}
-                  {showAll ? leaderboard.length : 10} - Week {weekNumber}
-                </MDTypography>
-
-                {loading ? (
-                  <MDTypography variant="body2">Loading...</MDTypography>
-                ) : leaderboard.length === 0 ? (
-                  <MDTypography variant="body2">No data available for this week</MDTypography>
-                ) : (
-                  <TableContainer>
-                    <Table>
-                      <TableHead sx={{ display: "table-header-group" }}>
-                        <TableRow>
-                          <TableCell>Rank</TableCell>
-                          <TableCell>Name</TableCell>
-                          <TableCell>Grade</TableCell>
-                          <TableCell>Stream</TableCell>
-                          <TableCell>Score</TableCell>
-                          <TableCell>Performance</TableCell>
-                          <TableCell>Action</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {(showAll ? leaderboard : leaderboard.slice(0, 10)).map((item, index) => (
-                          <TableRow key={item.learner_id}>
-                            <TableCell>
-                              <MDTypography variant="body2" fontWeight="bold">
-                                #{index + 1}
-                              </MDTypography>
-                            </TableCell>
-                            <TableCell>{item.full_name}</TableCell>
-                            <TableCell>{item.grade}</TableCell>
-                            <TableCell>{item.stream || "N/A"}</TableCell>
-                            <TableCell>
-                              <MDTypography
-                                variant="body2"
-                                color={getScoreColor(item[`${category}_score`])}
-                                fontWeight="bold"
-                              >
-                                {item[`${category}_score`]}%
-                              </MDTypography>
-                            </TableCell>
-                            <TableCell>
-                              <MDTypography
-                                variant="caption"
-                                color={getScoreColor(item[`${category}_score`])}
-                              >
-                                {getPerformanceLabel(item[`${category}_score`])}
-                              </MDTypography>
-                            </TableCell>
-                            <TableCell>
-                              <MDTypography
-                                variant="button"
-                                color="info"
-                                onClick={() => fetchLearnerTrend(item.learner_id)}
-                                sx={{ cursor: "pointer" }}
-                              >
-                                View Trend
-                              </MDTypography>
-                            </TableCell>
-                          </TableRow>
                         ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                )}
-                {!loading && leaderboard.length > 10 && (
-                  <MDBox mt={2} textAlign="right">
-                    <MDTypography
-                      variant="button"
-                      color="info"
-                      onClick={() => setShowAll((current) => !current)}
-                      sx={{ cursor: "pointer" }}
-                    >
-                      {showAll ? "Show Top 10" : "See More"}
-                    </MDTypography>
-                  </MDBox>
-                )}
-              </MDBox>
-            </Card>
-          </Grid>
+                      </MDInput>
+                    </Grid>
+                    <Grid item xs={12} md={3}>
+                      <MDInput
+                        label="Academic Year"
+                        fullWidth
+                        select
+                        value={academicYear}
+                        onChange={(e) => setAcademicYear(Number(e.target.value))}
+                        SelectProps={{ native: true }}
+                      >
+                        {[...new Set(terms.map((item) => item.academic_year).filter(Boolean))].map(
+                          (year) => (
+                            <option key={year} value={year}>
+                              {year}
+                            </option>
+                          )
+                        )}
+                      </MDInput>
+                    </Grid>
+                    <Grid item xs={12} md={3}>
+                      <MDInput
+                        label="Category"
+                        fullWidth
+                        select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        SelectProps={{ native: true }}
+                      >
+                        <option value="quiz">Quiz</option>
+                        <option value="typing">Typing</option>
+                        <option value="active_course">Active Course</option>
+                      </MDInput>
+                    </Grid>
+                  </Grid>
+
+                  {error && (
+                    <MDBox mb={2}>
+                      <MDTypography variant="caption" color="error">
+                        {error}
+                      </MDTypography>
+                    </MDBox>
+                  )}
+                </MDBox>
+              </Card>
+            </Grid>
+          )}
+
+          {schoolStaff && (
+            <Grid item xs={12}>
+              <Card>
+                <MDBox p={2}>
+                  <MDTypography variant="button" fontWeight="medium" display="block" mb={1}>
+                    {category.charAt(0).toUpperCase() + category.slice(1).replace("_", " ")} Top{" "}
+                    {showAll ? leaderboard.length : 10} - Week {weekNumber}
+                  </MDTypography>
+
+                  {loading ? (
+                    <MDTypography variant="body2">Loading...</MDTypography>
+                  ) : leaderboard.length === 0 ? (
+                    <MDTypography variant="body2">No data available for this week</MDTypography>
+                  ) : (
+                    <TableContainer>
+                      <Table>
+                        <TableHead sx={{ display: "table-header-group" }}>
+                          <TableRow>
+                            <TableCell>Rank</TableCell>
+                            <TableCell>Name</TableCell>
+                            <TableCell>Grade</TableCell>
+                            <TableCell>Stream</TableCell>
+                            <TableCell>Score</TableCell>
+                            <TableCell>Performance</TableCell>
+                            <TableCell>Action</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {(showAll ? leaderboard : leaderboard.slice(0, 10)).map((item, index) => (
+                            <TableRow key={item.learner_id}>
+                              <TableCell>
+                                <MDTypography variant="body2" fontWeight="bold">
+                                  #{index + 1}
+                                </MDTypography>
+                              </TableCell>
+                              <TableCell>{item.full_name}</TableCell>
+                              <TableCell>{item.grade}</TableCell>
+                              <TableCell>{item.stream || "N/A"}</TableCell>
+                              <TableCell>
+                                <MDTypography
+                                  variant="body2"
+                                  color={getScoreColor(item[`${category}_score`])}
+                                  fontWeight="bold"
+                                >
+                                  {item[`${category}_score`]}%
+                                </MDTypography>
+                              </TableCell>
+                              <TableCell>
+                                <MDTypography
+                                  variant="caption"
+                                  color={getScoreColor(item[`${category}_score`])}
+                                >
+                                  {getPerformanceLabel(item[`${category}_score`])}
+                                </MDTypography>
+                              </TableCell>
+                              <TableCell>
+                                <MDTypography
+                                  variant="button"
+                                  color="info"
+                                  onClick={() => fetchLearnerTrend(item.learner_id)}
+                                  sx={{ cursor: "pointer" }}
+                                >
+                                  View Trend
+                                </MDTypography>
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  )}
+                  {!loading && leaderboard.length > 10 && (
+                    <MDBox mt={2} textAlign="right">
+                      <MDTypography
+                        variant="button"
+                        color="info"
+                        onClick={() => setShowAll((current) => !current)}
+                        sx={{ cursor: "pointer" }}
+                      >
+                        {showAll ? "Show Top 10" : "See More"}
+                      </MDTypography>
+                    </MDBox>
+                  )}
+                </MDBox>
+              </Card>
+            </Grid>
+          )}
 
           {showTrend && (
             <Grid item xs={12}>
@@ -374,6 +386,10 @@ function Leaderboard() {
               </Card>
             </Grid>
           )}
+
+          <Grid item xs={12}>
+            <CompetitionLeaderboard />
+          </Grid>
         </Grid>
       </MDBox>
       <Footer />

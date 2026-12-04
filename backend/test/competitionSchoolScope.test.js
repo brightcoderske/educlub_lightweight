@@ -107,3 +107,24 @@ test("a learner sees and enters only eduClub's and their own school's competitio
     /not open for enrolment/,
   );
 });
+
+test("the competition leaderboard ranks a school's learners, or every school's for the system administrator", async () => {
+  const school = serviceWith(() => []);
+  await school.service.getSchoolCompetitionReport(4, { competitionId: 9, status: "all" });
+  const report = school.calls.find((call) => /RANK\(\) OVER/.test(call.sql));
+  assert.match(report.sql, /\$1::integer IS NULL OR l\.school_id = \$1/);
+  assert.equal(report.params[0], 4, "only the staff member's own school");
+  assert.equal(report.params[1], 9);
+  assert.match(report.sql, /AND TRUE\s+ORDER BY/, "an ended competition is still ranked");
+  assert.match(report.sql, /s\.name AS school_name/);
+
+  const everyone = serviceWith(() => []);
+  await everyone.service.getSchoolCompetitionReport(null, { competitionId: 9, status: "all" });
+  const all = everyone.calls.find((call) => /RANK\(\) OVER/.test(call.sql));
+  assert.equal(all.params[0], null, "the system administrator sees every school");
+
+  const unknown = serviceWith(() => []);
+  await unknown.service.getSchoolCompetitionReport(4, { status: "whatever" });
+  const fallback = unknown.calls.find((call) => /RANK\(\) OVER/.test(call.sql));
+  assert.match(fallback.sql, /c\.is_active = TRUE AND c\.end_date >= CURRENT_DATE/);
+});

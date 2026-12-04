@@ -20,6 +20,7 @@ import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
 import { apiClient } from "lib/api";
+import { competitionLeaderboardPath, competitionReportEndpoint } from "lib/competitionReport";
 
 const todayValue = new Date().toISOString().slice(0, 10);
 const SETUP_PATH = "/school-admin/typing-quizzes";
@@ -49,25 +50,6 @@ function competitionTiming(competition) {
   }
 
   return "Available";
-}
-
-function buildReportEndpoint(filters) {
-  const params = new URLSearchParams();
-  params.set("status", filters.status);
-  params.set("sort", filters.sort);
-
-  if (filters.search.trim()) {
-    params.set("search", filters.search.trim());
-  }
-
-  if (filters.competitionId) {
-    params.set("competition_id", filters.competitionId);
-  }
-  if (filters.grade) params.set("grade", filters.grade);
-  if (filters.type) params.set("type", filters.type);
-  if (filters.stage) params.set("stage", filters.stage);
-
-  return `/competitions/school/report?${params.toString()}`;
 }
 
 function SchoolAdminCompetitions() {
@@ -104,7 +86,7 @@ function SchoolAdminCompetitions() {
   const loadRows = async () => {
     setError("");
     try {
-      setRows(await apiClient.get(buildReportEndpoint(filters)));
+      setRows(await apiClient.get(competitionReportEndpoint(user?.role, filters)));
     } catch (err) {
       setError(err.message || "Failed to load competition results");
     }
@@ -160,6 +142,15 @@ function SchoolAdminCompetitions() {
             {" "}
             <MDButton variant="gradient" color="info" onClick={loadRows}>
               Refresh
+            </MDButton>{" "}
+            <MDButton
+              variant="outlined"
+              color="info"
+              onClick={() =>
+                navigate(competitionLeaderboardPath(user?.role, filters.competitionId))
+              }
+            >
+              Leaderboard
             </MDButton>{" "}
           </>
         }
