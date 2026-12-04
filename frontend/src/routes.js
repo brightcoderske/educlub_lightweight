@@ -39,6 +39,7 @@ const LearnerProgress = lazy(() => import("layouts/learner/progress"));
 const LearnerProfile = lazy(() => import("layouts/learner/profile"));
 const WeeklyLearning = lazy(() => import("layouts/weekly-learning"));
 const QuizPerformance = lazy(() => import("layouts/quiz-performance"));
+const CompetitionDetail = lazy(() => import("layouts/competition-detail"));
 const SignIn = lazy(() => import("layouts/authentication/sign-in"));
 const ResetPassword = lazy(() => import("layouts/authentication/reset-password"));
 const ForgotPassword = lazy(() => import("layouts/authentication/forgot-password"));
@@ -267,6 +268,16 @@ const routes = [
     route: "/system-admin/competitions",
     component: <SystemAdminCompetitions />,
     roles: ["system_admin"],
+  },
+  {
+    type: "collapse",
+    name: "Competition",
+    key: "system-admin-competition-detail",
+    icon: <Icon fontSize="small">emoji_events</Icon>,
+    route: "/system-admin/competitions/:competitionId",
+    component: <CompetitionDetail />,
+    roles: ["system_admin"],
+    hidden: true,
   },
   {
     type: "collapse",
@@ -533,6 +544,16 @@ const routes = [
     route: "/school-admin/competitions",
     component: <SchoolAdminCompetitions />,
     roles: ["school_admin", "teacher"],
+  },
+  {
+    type: "collapse",
+    name: "Competition",
+    key: "school-admin-competition-detail",
+    icon: <Icon fontSize="small">emoji_events</Icon>,
+    route: "/school-admin/competitions/:competitionId",
+    component: <CompetitionDetail />,
+    roles: ["school_admin", "teacher"],
+    hidden: true,
   },
   {
     type: "collapse",

@@ -90,3 +90,12 @@ test("the AI reply is read strictly", () => {
   assert.equal(marks.q1.feedback.length, 300);
   assert.throws(() => readMarkingReply("not json", items));
 });
+
+test("AI can award part of a question's marks for a real but thin attempt", () => {
+  const marks = { q: { correct: false, points: 0 } };
+  applyAiMarks(marks, [{ id: "q", max_points: 5 }], { q: { points: 3, feedback: "Good start." } });
+  assert.equal(marks.q.points, 3);
+  assert.equal(marks.q.correct, false);
+  assert.equal(marks.q.marked_by, "ai");
+  assert.equal(marks.q.needs_review, undefined);
+});

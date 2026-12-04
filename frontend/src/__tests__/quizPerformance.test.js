@@ -1,5 +1,14 @@
 import { learnersFrom } from "layouts/quiz-performance";
 import { quizPerformancePath } from "layouts/quiz-performance/paths";
+import { clampListWidth, LIST_WIDTH } from "layouts/quiz-performance/PaneDivider";
+
+test("the learner list width stays between its limits", () => {
+  expect(clampListWidth(100)).toBe(LIST_WIDTH.min);
+  expect(clampListWidth(9000)).toBe(LIST_WIDTH.max);
+  expect(clampListWidth("abc")).toBe(LIST_WIDTH.default);
+  expect(clampListWidth(null)).toBe(LIST_WIDTH.default);
+  expect(clampListWidth(300.4)).toBe(300);
+});
 
 test("each learner keeps every attempt, and the best one counts", () => {
   const learners = learnersFrom({

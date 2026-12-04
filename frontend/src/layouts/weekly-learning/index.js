@@ -96,6 +96,7 @@ function WeeklyLearning() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [autoOpenedTestId, setAutoOpenedTestId] = useState("");
+  const [openedEditId, setOpenedEditId] = useState("");
   const [activeTest, setActiveTest] = useState(null);
   const [activeLessonIndex, setActiveLessonIndex] = useState(0);
   const [typedText, setTypedText] = useState("");
@@ -295,7 +296,8 @@ function WeeklyLearning() {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!competitionQueryId) return;
+    // A link that edits one activity opens that, not a new one.
+    if (!competitionQueryId || searchParams.get("edit")) return;
     const current = competitions.find((item) => String(item.id) === String(competitionQueryId));
     // School staff set up their own school's competitions; eduClub's stay with
     // the system console.
@@ -788,6 +790,20 @@ function WeeklyLearning() {
       setError(err.message || "Could not duplicate quiz setup.");
     }
   };
+
+  // Opened from a competition's page to edit one of its activities.
+  const editRequestId = searchParams.get("edit");
+  useEffect(() => {
+    if (!editRequestId || isLearner() || openedEditId === editRequestId) return;
+    const isQuiz = searchParams.get("category") === "weekly_quiz";
+    const target = (isQuiz ? quizTests : typingTests).find(
+      (test) => String(test.id) === String(editRequestId)
+    );
+    if (!target) return;
+    setOpenedEditId(editRequestId);
+    if (isQuiz) editQuizTest(target);
+    else editTypingTest(target);
+  }, [editRequestId, openedEditId, quizTests, typingTests, searchParams]);
 
   // A quiz's results open on their own page, in a new tab.
   const openQuizAttemptReview = (test) => openQuizPerformance(user, test);

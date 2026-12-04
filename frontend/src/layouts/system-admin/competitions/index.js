@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import Grid from "@mui/material/Grid";
 import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
@@ -25,6 +25,7 @@ import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
 import { openQuizPerformance } from "layouts/quiz-performance/paths";
+import { competitionPagePath } from "layouts/competition-detail";
 import { apiClient } from "lib/api";
 
 const SETUP_PATH = "/system-admin/typing-quizzes";
@@ -181,7 +182,18 @@ function SystemAdminCompetitions() {
                               />
                             </MDBox>
                           </TableCell>
-                          <TableCell>{competition.name}</TableCell>
+                          <TableCell>
+                            <MDTypography
+                              component={RouterLink}
+                              to={competitionPagePath(user, competition)}
+                              variant="button"
+                              fontWeight="bold"
+                              color="info"
+                              sx={{ "&:hover": { textDecoration: "underline" } }}
+                            >
+                              {competition.name}
+                            </MDTypography>
+                          </TableCell>
                           <TableCell>
                             <Chip
                               label={competition.school_name || "eduClub"}

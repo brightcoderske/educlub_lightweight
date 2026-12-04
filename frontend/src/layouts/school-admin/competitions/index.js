@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
 import Grid from "@mui/material/Grid";
@@ -20,6 +20,7 @@ import Footer from "examples/Footer";
 
 import { useAuth } from "context/AuthContext";
 import { openQuizPerformance } from "layouts/quiz-performance/paths";
+import { competitionPagePath } from "layouts/competition-detail";
 import { apiClient } from "lib/api";
 
 const todayValue = new Date().toISOString().slice(0, 10);
@@ -209,7 +210,14 @@ function SchoolAdminCompetitions() {
                   {filteredCompetitions.map((competition) => (
                     <TableRow key={competition.id}>
                       <TableCell>
-                        <MDTypography variant="button" fontWeight="medium">
+                        <MDTypography
+                          component={RouterLink}
+                          to={competitionPagePath(user, competition)}
+                          variant="button"
+                          fontWeight="bold"
+                          color="info"
+                          sx={{ "&:hover": { textDecoration: "underline" } }}
+                        >
                           {competition.name}
                         </MDTypography>
                       </TableCell>

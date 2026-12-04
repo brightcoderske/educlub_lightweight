@@ -16,6 +16,8 @@ import Footer from "examples/Footer";
 import { apiClient } from "lib/api";
 import { useAppPalette } from "lib/appTheme";
 import AttemptCard from "./AttemptCard";
+import StatTile from "./StatTile";
+import PaneDivider, { useListWidth } from "./PaneDivider";
 
 const EMPTY_REVIEW = { test: null, attempts: [], standings: [] };
 
@@ -79,35 +81,6 @@ export function learnersFrom(review) {
     );
 }
 
-function StatTile({ icon, label, value, palette }) {
-  return (
-    <MDBox
-      display="flex"
-      alignItems="center"
-      gap={1.5}
-      p={2}
-      sx={{ bgcolor: palette.surface, border: `1px solid ${palette.border}`, borderRadius: "14px" }}
-    >
-      <MDBox
-        display="flex"
-        alignItems="center"
-        justifyContent="center"
-        sx={{ width: 40, height: 40, borderRadius: "12px", bgcolor: palette.accentSoft }}
-      >
-        <Icon sx={{ color: palette.accent }}>{icon}</Icon>
-      </MDBox>
-      <MDBox>
-        <MDTypography variant="h5" fontWeight="bold" sx={{ color: palette.text, lineHeight: 1.1 }}>
-          {value}
-        </MDTypography>
-        <MDTypography variant="caption" sx={{ color: palette.textMuted }}>
-          {label}
-        </MDTypography>
-      </MDBox>
-    </MDBox>
-  );
-}
-
 /**
  * A quiz's results on a page of their own: pick a competition and one of its
  * quizzes (or a weekly quiz), see every learner with their best score and
@@ -125,6 +98,9 @@ function QuizPerformance() {
   const [competitions, setCompetitions] = useState([]);
   const [review, setReview] = useState(EMPTY_REVIEW);
   const [loading, setLoading] = useState(true);
+  const [listWidth, setListWidth] = useListWidth();
+  // A narrow list keeps only the name, place and best score.
+  const compactList = listWidth < 300;
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [filters, setFilters] = useState({
@@ -190,9 +166,7 @@ function QuizPerformance() {
     setLoading(true);
     setError("");
     try {
-      const next = await apiClient.get(
-        `/quiz-tests/tests/${testId}/attempts?${periodQuery}`
-      );
+      const next = await apiClient.get(`/quiz-tests/tests/${testId}/attempts?${periodQuery}`);
       setReview({ ...EMPTY_REVIEW, ...next });
     } catch (err) {
       setReview(EMPTY_REVIEW);
@@ -478,9 +452,29 @@ function QuizPerformance() {
             </MDBox>
           </Card>
         ) : (
-          <Grid container spacing={2}>
-            <Grid item xs={12} md={4}>
-              <Card sx={listSx}>
+          <MDBox
+            display="flex"
+            flexDirection={{ xs: "column", md: "row" }}
+            alignItems={{ xs: "stretch", md: "flex-start" }}
+            gap={{ xs: 2, md: 0 }}
+          >
+            {/* The list stays in view while a learner's attempts scroll. */}
+            <MDBox
+              sx={{
+                width: { xs: "100%", md: listWidth },
+                flex: { md: "none" },
+                position: { md: "sticky" },
+                top: { md: 96 },
+              }}
+            >
+              <Card
+                sx={{
+                  ...listSx,
+                  display: "flex",
+                  flexDirection: "column",
+                  maxHeight: { md: "calc(100vh - 112px)" },
+                }}
+              >
                 <MDBox p={1.5} sx={{ borderBottom: `1px solid ${palette.border}` }}>
                   <MDInput
                     fullWidth
@@ -492,7 +486,14 @@ function QuizPerformance() {
                     }
                   />
                 </MDBox>
-                <MDBox sx={{ maxHeight: { md: "70vh" }, overflowY: "auto" }}>
+                <MDBox
+                  sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    maxHeight: { xs: "50vh", md: "none" },
+                    overflowY: "auto",
+                  }}
+                >
                   {loading ? (
                     <MDTypography variant="body2" p={2} sx={{ color: palette.textMuted }}>
                       Loading results…
@@ -559,14 +560,16 @@ function QuizPerformance() {
                             >
                               {learner.full_name}
                             </MDTypography>
-                            <MDTypography
-                              variant="caption"
-                              display="block"
-                              sx={{ color: palette.textMuted }}
-                            >
-                              {[learner.grade, learner.stream].filter(Boolean).join(" · ")}
-                              {` · ${ordinalPlace(learner.position, learner.participants)}`}
-                            </MDTypography>
+                            {!compactList && (
+                              <MDTypography
+                                variant="caption"
+                                display="block"
+                                noWrap
+                                sx={{ color: palette.textMuted }}
+                              >
+                                {[learner.grade, learner.stream].filter(Boolean).join(" · ")}
+                              </MDTypography>
+                            )}
                           </MDBox>
                           <MDBox textAlign="right">
                             <MDTypography
@@ -576,14 +579,16 @@ function QuizPerformance() {
                             >
                               {learner.bestScore}%
                             </MDTypography>
-                            <MDTypography
-                              variant="caption"
-                              display="block"
-                              sx={{ color: palette.textMuted }}
-                            >
-                              {learner.attempts.length}/
-                              {review.test?.max_attempts || learner.attempts.length} tries
-                            </MDTypography>
+                            {!compactList && (
+                              <MDTypography
+                                variant="caption"
+                                display="block"
+                                sx={{ color: palette.textMuted }}
+                              >
+                                {learner.attempts.length}/
+                                {review.test?.max_attempts || learner.attempts.length} tries
+                              </MDTypography>
+                            )}
                           </MDBox>
                         </MDBox>
                       );
@@ -591,8 +596,9 @@ function QuizPerformance() {
                   )}
                 </MDBox>
               </Card>
-            </Grid>
-            <Grid item xs={12} md={8}>
+            </MDBox>
+            <PaneDivider width={listWidth} onChange={setListWidth} palette={palette} />
+            <MDBox flex={1} minWidth={0}>
               {selected ? (
                 <Card sx={listSx}>
                   <MDBox
@@ -643,8 +649,8 @@ function QuizPerformance() {
                   </MDBox>
                 </Card>
               ) : null}
-            </Grid>
-          </Grid>
+            </MDBox>
+          </MDBox>
         )}
       </MDBox>
       <Footer />

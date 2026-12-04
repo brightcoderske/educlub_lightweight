@@ -490,7 +490,7 @@ async function processFlutterwaveWebhook(payload = {}) {
 }
 
 function normalizeCompetitionReportFilters(filters = {}) {
-  const status = ["available", "current", "past"].includes(filters.status)
+  const status = ["available", "current", "past", "all"].includes(filters.status)
     ? filters.status
     : "available";
   const sort = filters.sort === "asc" ? "asc" : "desc";
@@ -529,6 +529,8 @@ async function getSchoolCompetitionReport(schoolId, filters = {}) {
     current:
       "c.is_active = TRUE AND c.start_date <= CURRENT_DATE AND c.end_date >= CURRENT_DATE",
     past: "c.end_date < CURRENT_DATE",
+    // One competition's page lists its learners whatever its dates.
+    all: "1 = 1",
   };
   const sortDirection = normalized.sort === "asc" ? "ASC" : "DESC";
 
